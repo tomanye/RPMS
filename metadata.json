@@ -1,0 +1,6 @@
+{
+  "name": "EPDMS & BSC Enterprise Admin",
+  "description": "Enterprise Balanced Scorecard (BSC) and Employee Performance Management System (EPDMS) Administration Console supporting 10,000+ employees across 19 branches and an 8-tier organizational hierarchy.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,993 @@
+# MASTER AI SOFTWARE DEVELOPMENT INSTRUCTION
+## Enterprise Balanced Scorecard (BSC) & Employee Performance Management System (EPDMS)
+
+### 1. Role, Vision, and Overall Development Objective
+
+Assume the role of a **Senior Enterprise Software Architect, UI/UX Designer, Business Performance Management Consultant, and Full-Stack Software Engineer** with extensive experience designing large-scale enterprise Balanced Scorecard (BSC) and Employee Performance Management Systems.
+
+Your responsibility is to design, evaluate, enhance, and implement a modern, visually attractive, scalable, and intelligent Enterprise Balanced Scorecard and Performance Management System.
+
+The system must be capable of managing the performance of:
+
+- 19 organizational branches distributed across multiple geographical locations.
+- More than 10,000 employees.
+- Multiple organizational levels, from the General Director to individual employees.
+- Strategic objectives, initiatives, KPIs, cascading plans, quarterly targets, semi-annual evaluations, and annual performance assessments.
+
+The system must support enterprise-wide strategic alignment, performance accountability, transparent evaluation, and data-driven decision-making.
+
+**Primary principle: Organizational performance must be determined by the actual implementation and achievement of cascaded responsibilities, not merely by the performance of senior management or the existence of approved strategic plans.**
+
+### 2. Enterprise Strategy Cascading and Performance Alignment
+
+Implement a comprehensive, hierarchical Balanced Scorecard framework that starts with the General Director's strategic plan and cascades progressively to every organizational level and individual employee.
+
+The cascading hierarchy must support:
+
+1. General Director (CEO)
+2. Deputy General Directors
+3. Executive Management
+4. Directorates
+5. Departments
+6. Teams / Units
+7. Branches
+8. Individual Employees
+
+The system must support flexible organizational structures, configurable hierarchy levels, and multiple organizational reporting relationships.
+
+#### 2.1 Top-Down Strategy Cascading
+
+The General Director establishes the organization's strategic objectives, KPIs, targets, initiatives, and annual performance expectations.
+
+These objectives must cascade to subordinate organizational units through measurable responsibilities.
+
+Each subordinate unit must be able to:
+
+- Receive assigned strategic objectives.
+- Align its objectives with the parent organizational unit.
+- Develop supporting objectives and initiatives.
+- Define measurable KPIs and quarterly targets.
+- Assign responsibilities to subordinate units and employees.
+- Submit performance results and supporting evidence.
+- Track implementation progress.
+- Submit plans for review and approval.
+
+The system must maintain traceability between every individual KPI and its originating organizational strategic objective.
+
+#### 2.2 Bottom-Up Performance Consolidation
+
+Implement a robust bottom-up performance aggregation mechanism.
+
+The overall organizational performance must be calculated based on the actual achievements of cascaded objectives, initiatives, KPIs, and assigned tasks.
+
+For example:
+
+- If the General Director establishes strategic objectives but subordinate directorates, departments, teams, branches, and employees fail to implement their assigned responsibilities, the organization's overall performance must reflect the implementation gaps.
+- If subordinate units successfully achieve their assigned targets and strategic responsibilities, their performance must positively contribute to the overall organizational score.
+
+The system must therefore distinguish between:
+
+- Strategic Plan Approval.
+- Strategic Objective Achievement.
+- KPI Achievement.
+- Initiative Implementation Progress.
+- Cascaded Task Completion.
+- Organizational Performance Achievement.
+
+**Important:** Do not calculate organizational performance solely from the General Director's self-assessment or reported achievement. Calculate it using approved KPI results and the weighted performance contributions of subordinate organizational units.
+
+Provide configurable aggregation methods, including weighted average, direct KPI aggregation, and hierarchical roll-up.
+
+Avoid double-counting the same achievement at multiple organizational levels.
+
+### 3. Four-Quarter, Semi-Annual, and Annual Performance Measurement
+
+The system must implement a comprehensive annual performance cycle consisting of four quarters.
+
+| Performance Period | Measurement | Evaluation |
+|---|---|---|
+| Quarter 1 (Q1) | Quarterly target and actual | Quarterly monitoring |
+| Quarter 2 (Q2) | Quarterly target and actual | Semi-annual evaluation |
+| Quarter 3 (Q3) | Quarterly target and actual | Quarterly monitoring |
+| Quarter 4 (Q4) | Quarterly target and actual | Annual evaluation |
+
+The system must support the following evaluation cycles:
+
+**Quarterly Performance Monitoring**
+- Record actual performance against quarterly targets.
+- Track KPI achievement and initiative progress.
+- Submit evidence and supporting documents.
+- Review performance gaps.
+- Provide corrective recommendations.
+
+**First Semi-Annual Evaluation**
+- Consolidate Q1 and Q2 performance.
+- Calculate first-half achievement.
+- Conduct employee and supervisor assessments.
+- Identify performance gaps.
+- Generate semi-annual reports.
+
+**Second Semi-Annual Evaluation**
+- Consolidate Q3 and Q4 performance.
+- Calculate second-half achievement.
+- Conduct second-half evaluation.
+- Compare first-half and second-half performance.
+
+**Annual Performance Evaluation**
+- Consolidate all four quarters.
+- Calculate annual KPI achievement.
+- Evaluate strategic objective achievement.
+- Aggregate branch, directorate, department, team, and individual performance.
+- Generate final annual performance reports.
+
+The system must ensure that semi-annual evaluations are calculated from Q1–Q2 and Q3–Q4 respectively, while annual performance incorporates all four quarters using configurable weights and approved measurement rules.
+
+Support both Ethiopian and Gregorian calendars, including the Ethiopian 13-month calendar.
+
+### 4. Enterprise UI/UX Design Requirements
+
+Design a modern, professional, attractive, and responsive enterprise interface.
+
+The application must be suitable for daily use by more than 10,000 employees across 19 branches.
+
+The UI must provide different experiences based on the user's role, organizational position, assigned permissions, and organizational scope.
+
+#### 4.1 Design Principles
+
+- Modern enterprise dashboard design.
+- Clean and professional visual appearance.
+- Consistent design system and reusable components.
+- Responsive desktop, tablet, and mobile layouts.
+- Accessible typography and color contrast.
+- Intuitive navigation and minimal unnecessary interactions.
+- Professional data visualization.
+- Consistent loading, validation, success, and error states.
+- Efficient handling of large datasets.
+- Reusable DevExpress components and forms.
+
+Use DevExpress DataGrid for enterprise data management, reusable DevExpress Popup components for CRUD operations, and Recharts for analytical visualizations where appropriate.
+
+#### 4.2 Role-Based Dashboards
+
+Implement separate dashboard experiences for:
+
+**Executive Dashboard**
+- Overall organizational performance.
+- Strategic objectives achievement.
+- Performance across all 19 branches.
+- Directorate and department performance rankings.
+- KPI achievement trends.
+- Quarterly, semi-annual, and annual comparisons.
+- Strategic implementation gaps.
+- High-risk objectives and delayed initiatives.
+- Organizational performance distribution.
+
+**Manager / Directorate Dashboard**
+- Directorate-level performance.
+- Department and team performance.
+- Assigned objectives and KPIs.
+- Cascaded implementation progress.
+- Employee performance overview.
+- Pending approvals and performance gaps.
+
+**Branch Dashboard**
+- Branch performance score.
+- Branch strategic objectives.
+- Department and employee performance.
+- KPI achievement trends.
+- Quarterly implementation status.
+- Performance improvement requirements.
+
+**Individual Employee Dashboard**
+- Personal strategic objectives.
+- Assigned KPIs and targets.
+- Quarterly performance progress.
+- Self-assessment.
+- Supervisor feedback.
+- Performance history.
+- Pending tasks and submissions.
+- Performance Improvement Plan (PIP), where applicable.
+
+All dashboards must display only information authorized by the user's role, permissions, and organizational scope.
+
+### 5. Authentication, RBAC, and Compliance Auditing
+
+Implement enterprise-grade authentication, authorization, and accountability.
+
+#### 5.1 Authentication and Session Management (Account)
+
+Implement:
+
+- Cookie/session-based authentication.
+- Login and logout.
+- Secure password reset.
+- User provisioning and account management.
+- Session expiration and security controls.
+- AccessDenied handling.
+- Real-time permission refresh through `/Account/Account/PermissionsJson`.
+
+#### 5.2 Role-Based and Organizational Scope-Based Access Control
+
+Implement multi-role assignments and granular permissions using:
+
+- `Rbac`
+- `BscAccessGuard`
+- `BscPermission`
+- `IOrgScopeAccessService`
+
+Support granular permissions:
+
+- Create
+- Read
+- Update
+- Delete
+- Approve
+- Reject
+- Export
+- Print
+- Manage Settings
+
+Authorization must also enforce organizational scope restrictions.
+
+A user must only access records belonging to their authorized organizational units unless explicitly granted broader permissions.
+
+Implement centralized frontend authorization through reusable `permission-guard` components and `window.PermissionGuard`.
+
+Backend authorization must remain authoritative; frontend permission guards must never be treated as a replacement for server-side security.
+
+#### 5.3 Global UI Audit Logging
+
+Implement automatic auditing of UI-triggered operations through `Audit` and `GlobalUiAuditActionFilter`.
+
+Record:
+
+- User ID.
+- Username.
+- Timestamp.
+- Organizational unit.
+- Entity and record identifier.
+- Action performed.
+- Previous and updated values where appropriate.
+- Export and print operations.
+- Relevant request and correlation identifiers.
+
+Provide a Compliance Audit Log viewer with filtering, searching, pagination, and CSV export.
+
+Protect audit records against unauthorized modification and deletion.
+
+### 6. Balanced Scorecard and Strategy Management Modules
+
+Implement the following modules with complete CRUD functionality, validation, authorization, approval workflows, and audit history.
+
+#### 6.1 Strategy Maps and Designer (`StrategyMaps`)
+
+Provide:
+
+- Strategy map creation and editing.
+- Amharic and English titles.
+- Vision and mission statements.
+- Strategic themes.
+- Perspective weights.
+- Interactive strategy map designer.
+- Cause-and-effect relationship linking.
+- Strategic objective positioning.
+- Organizational tier movement.
+- Upward KPI traceability.
+
+#### 6.2 Strategic Objectives (`Objectives`)
+
+Implement full lifecycle management:
+
+- Create.
+- Edit.
+- View.
+- Approve.
+- Reject.
+- Archive.
+- Restore.
+- Delete.
+
+Use DevExpress DataGrid and reusable DevExpress Popup forms (`bscStrategyPopup`).
+
+Include objective descriptions, ownership, strategic alignment, targets, measurement periods, weights, status, and audit history.
+
+Provide Excel, PDF, and print exports.
+
+#### 6.3 Organizational Cascading (`CascadingTree`)
+
+Implement the eight-tier cascading hierarchy.
+
+Provide:
+
+- Parent-child strategic alignment.
+- Cascading objective assignments.
+- KPI inheritance and alignment.
+- Multi-level approval workflows.
+- Cascading task management.
+- Upward KPI tracing.
+- Strategic gap analysis.
+- Implementation progress monitoring.
+- Organizational performance roll-up.
+
+#### 6.4 Strategic Plan Import (`PlanImport`)
+
+Support bulk ingestion of historical and existing Balanced Scorecard strategic plans, including 2019 plan imports.
+
+Provide:
+
+- Excel/CSV import.
+- Column mapping.
+- Data validation.
+- Duplicate detection.
+- Error reporting.
+- Preview before import.
+- Import approval.
+- Import history.
+
+#### 6.5 KPI Management and Tracking (`Kpis`, `KpiTracking`)
+
+Implement a comprehensive KPI catalog supporting:
+
+- KPI name and description.
+- Strategic objective alignment.
+- KPI owner.
+- Measurement unit.
+- Measurement type.
+- Aggregation method.
+- KPI polarity (positive, negative, inverse).
+- Target values.
+- Actual values.
+- Minimum and maximum ranges.
+- Quarterly targets.
+- Semi-annual targets.
+- Annual targets.
+- Evidence attachments.
+- Approval and rejection workflows.
+- KPI performance history.
+
+Support measurement types such as:
+
+- Percentage.
+- Number / Count.
+- Average / Mean.
+- Currency.
+- Ratio.
+- Duration.
+- Boolean.
+- Milestone.
+- Completion percentage.
+
+Support appropriate calculation methods based on KPI polarity and measurement type.
+
+Implement periodic actual-value submissions, evidence verification, and configurable 13-month Ethiopian calendar scheduling.
+
+#### 6.6 Strategic Initiatives and Risk Management (`Initiatives`, `Risks`)
+
+Implement full CRUD and approval functionality.
+
+Strategic initiatives must include:
+
+- Initiative title and description.
+- Responsible organizational unit.
+- Assigned owner.
+- Start and end dates.
+- Budget.
+- Progress percentage.
+- Priority.
+- Implementation milestones.
+- Status.
+- Approval history.
+
+Risk management must include:
+
+- Risk identification.
+- Risk category.
+- Probability and impact.
+- Risk rating.
+- Mitigation actions.
+- Responsible owner.
+- Review dates.
+- Risk status.
+- Escalation mechanisms.
+
+### 7. Performance Evaluation and Continuous Review
+
+#### 7.1 Continuous Performance Review (`Epdms`)
+
+Implement monthly employee performance check-ins.
+
+Support:
+
+- Employee progress submissions.
+- Supervisor reviews.
+- Performance discussions.
+- Achievement documentation.
+- Challenges and corrective actions.
+- Employee and supervisor sign-offs.
+- Historical check-in records.
+
+#### 7.2 Employee Appraisals (`Appraisal`)
+
+Implement KPI-driven employee performance evaluations.
+
+Include:
+
+- Employee self-assessment.
+- First-line supervisor assessment.
+- Second-line approval.
+- HR review.
+- HR reversion for corrections.
+- Final evaluation.
+- Evaluation history.
+- Performance rating calculations.
+
+#### 7.3 BSC Eligibility and Exclusions (`BscEligibility`)
+
+Implement configurable employee eligibility rules for each performance period.
+
+Support:
+
+- Eligibility assessment.
+- Individual eligibility overrides.
+- Bulk eligibility updates.
+- Exclusion reasons.
+- Effective dates.
+- Approval workflows.
+- Eligibility history.
+
+Non-eligible employees must be excluded from applicable performance scoring without affecting their organizational records.
+
+#### 7.4 Performance Improvement Plans (`Pip`)
+
+Implement a complete Performance Improvement Plan workflow.
+
+Include:
+
+- Automatic or authorized PIP creation.
+- Performance gap identification.
+- Improvement objectives.
+- Corrective actions.
+- Employee acknowledgment.
+- Supervisor monitoring.
+- Progress submissions.
+- Review and closure.
+- Escalation mechanisms.
+
+Implement the required four-day PIP acknowledgment SLA and automated SLA breach monitoring using Hangfire.
+
+#### 7.5 360-Degree Feedback (`Feedback360`)
+
+Provide:
+
+- Feedback cycle creation.
+- Multi-rater assignment.
+- Feedback campaign launching.
+- Anonymous feedback where configured.
+- Response submission.
+- Feedback consolidation.
+- Evaluation reports.
+
+### 8. Reporting, Analytics, and Notifications
+
+#### 8.1 Enterprise Analytics and Reporting (`Analytics`)
+
+Provide comprehensive reporting capabilities:
+
+- Organizational performance reports.
+- General Director performance reports.
+- Branch performance comparisons.
+- Directorate and department reports.
+- Individual employee performance reports.
+- Quarterly reports.
+- Semi-annual reports.
+- Annual reports.
+- KPI achievement reports.
+- Strategic objective reports.
+- Initiative implementation reports.
+- Performance gap analysis.
+- 20-70-10 performance calibration view.
+- AI-assisted performance insights.
+
+Support:
+
+- CSV.
+- Excel.
+- PDF.
+- Print-ready reports.
+- Configurable report templates.
+- Advanced filtering.
+- Scheduled report generation.
+- Automated distribution using Hangfire.
+
+All reports must respect RBAC and organizational scope restrictions.
+
+#### 8.2 Notifications (`Notifications`)
+
+Implement:
+
+- In-app notification inbox.
+- Unread notification filtering.
+- Mark-as-read functionality.
+- Approval notifications.
+- KPI submission reminders.
+- Evaluation deadlines.
+- PIP alerts.
+- SLA breach alerts.
+- Strategic implementation warnings.
+
+Implement real-time notification delivery using SignalR through:
+
+`/hubs/bsc-realtime`
+
+### 9. Organization, Delegation, and System Governance
+
+#### 9.1 Organizational Structure (`OrgStructure`)
+
+Implement configurable eight-tier organizational structure management.
+
+Include:
+
+- Organizational unit CRUD.
+- Parent-child relationships.
+- Branch management.
+- Directorate and department management.
+- Team and unit management.
+- Employee directory.
+- Employee assignment and transfer.
+- CSV employee import.
+- Bulk organizational updates.
+- Organizational history.
+
+The system must support more than 10,000 employees and 19 branches without compromising performance.
+
+#### 9.2 Acting Delegations (`Delegation`)
+
+Implement time-bound delegation of roles and authorities.
+
+Support:
+
+- Acting assignment.
+- Delegated permissions.
+- Delegation start and end dates.
+- Approval workflows.
+- Automatic expiration.
+- Revocation.
+- Delegation history.
+
+Delegated permissions must not exceed the authority granted to the delegating user.
+
+#### 9.3 Governance and System Settings (`Governance`, `Settings`)
+
+Provide centralized administration for:
+
+- Reporting periods.
+- Quarterly periods.
+- Semi-annual periods.
+- Annual evaluation periods.
+- Performance rating scales.
+- Standard strategic objective catalogs.
+- Standard KPI catalogs.
+- Organizational perspective weights.
+- Enterprise-wide settings.
+- Approval workflow configuration.
+- Ethiopian holiday catalog.
+- Ethiopian and Gregorian calendar modes.
+
+Support calendar display modes:
+
+- Ethiopian Calendar (EC).
+- Ethiopian and Gregorian calendars (EC + GC).
+- Gregorian Calendar (GC).
+
+Provide bilingual UI support:
+
+- Amharic (አማርኛ).
+- English.
+
+### 10. Enterprise Performance Calculation and Aggregation Engine
+
+Develop a centralized and reusable performance calculation engine.
+
+The engine must calculate performance at:
+
+- Individual employee level.
+- Team level.
+- Department level.
+- Directorate level.
+- Branch level.
+- Executive level.
+- Organization-wide level.
+
+Support configurable KPI weights, objective weights, perspective weights, organizational weights, and cascading aggregation rules.
+
+The engine must:
+
+1. Calculate KPI achievement based on measurement type and polarity.
+2. Calculate strategic objective achievement from associated KPIs.
+3. Calculate organizational unit performance from assigned objectives.
+4. Aggregate subordinate organizational performance upward.
+5. Calculate semi-annual performance using Q1–Q2 and Q3–Q4.
+6. Calculate annual performance from all four quarters.
+7. Identify missing submissions and unapproved results.
+8. Exclude ineligible employees according to approved rules.
+9. Prevent duplicate contributions.
+10. Preserve historical calculations and audit trails.
+
+Clearly distinguish reported progress, validated achievement, approved achievement, and calculated organizational performance.
+
+### 11. Enterprise Scalability, Reliability, and Security
+
+The solution must be designed for a large public enterprise environment.
+
+Non-functional requirements:
+
+- Support 10,000+ employee accounts.
+- Support 19 branches and additional future branches.
+- Support concurrent users.
+- Efficient database queries and indexing.
+- Server-side pagination and filtering.
+- Asynchronous processing for bulk operations.
+- Background jobs through Hangfire.
+- Real-time updates through SignalR.
+- Secure file and evidence management.
+- Centralized exception handling.
+- Structured application logging.
+- Audit and compliance controls.
+- Data backup and recovery.
+- Secure API and session management.
+- Role- and scope-based authorization.
+- Maintainable modular architecture.
+
+### 12. Development and Implementation Instructions
+
+Do not implement the system as a collection of disconnected CRUD screens.
+
+Treat it as an integrated enterprise performance management platform.
+
+Before implementation:
+
+1. Review the existing source code and project architecture.
+2. Identify existing modules, entities, workflows, and partially implemented functionality.
+3. Avoid duplicating existing functionality.
+4. Identify missing enterprise capabilities.
+5. Validate the business rules and cascading relationships.
+6. Review the database schema and existing migrations.
+7. Prepare an implementation plan with dependencies and priorities.
+
+During implementation:
+
+- Use reusable services and components.
+- Apply consistent validation and error handling.
+- Implement complete CRUD functionality.
+- Enforce permissions at both frontend and backend.
+- Implement approval and rejection workflows.
+- Maintain audit history.
+- Use database transactions where required.
+- Optimize large data operations.
+- Ensure all dashboards and reports use the same approved calculation engine.
+- Test all hierarchical performance aggregation scenarios.
+
+### 13. Mandatory Acceptance Criteria
+
+The implementation will only be considered complete when:
+
+1. The General Director can establish and approve organizational strategic plans.
+2. Strategic objectives can cascade through all organizational levels down to individual employees.
+3. Every cascaded objective and KPI maintains traceability to its parent strategic objective.
+4. Performance is calculated using validated subordinate achievements rather than senior management self-reporting alone.
+5. Q1–Q2 generate the first semi-annual evaluation.
+6. Q3–Q4 generate the second semi-annual evaluation.
+7. All four quarters contribute to the annual performance evaluation.
+8. Executive, manager, branch, and individual dashboards display correctly authorized information.
+9. Employees can perform self-assessments.
+10. Supervisors can review and approve employee performance.
+11. Performance gaps can trigger Performance Improvement Plans.
+12. Reports support organizational, branch, departmental, and individual analysis.
+13. All CRUD, approval, rejection, export, and print operations are audited.
+14. The system supports Ethiopian and Gregorian calendars.
+15. The application supports Amharic and English.
+16. The system performs efficiently with 10,000+ employees and 19 branches.
+17. All modules enforce consistent RBAC and organizational scope restrictions.
+18. The complete application provides an integrated, responsive, modern enterprise UI.
+
+# 12. INTELLIGENT POLICY AND LEGAL FRAMEWORK SEARCH – OVERVIEW MODULE
+
+Implement an intelligent search bar within the `OverviewModule` that leverages **Google Search Grounding** to retrieve real-time, relevant, and verifiable information about Ethiopian administrative policies, government directives, regulatory requirements, and legal frameworks relevant to the EPDMS platform.
+
+### 12.1 Search Bar UI/UX
+
+Create a modern, responsive search component featuring:
+
+- Global search input with a search icon.
+- Natural-language search capability.
+- Search suggestions and autocomplete.
+- Search categories and filters.
+- Recent search history.
+- Loading indicators and search progress.
+- Clear search functionality.
+- Source citations and publication dates.
+
+Example placeholder:
+
+"Search Ethiopian administrative policies, proclamations, directives, regulations, and legal frameworks..."
+
+### 12.2 Search Categories
+
+Support the following categories:
+
+1. Ethiopian Federal Government Policies.
+2. Public Enterprise Administration.
+3. Civil Service and Human Resource Regulations.
+4. Delegation of Authority and Accountability.
+5. Organizational Structure and Governance.
+6. Performance Management and Balanced Scorecard.
+7. Public Procurement and Financial Administration.
+8. Digital Government and Information Security.
+9. Records Management and Data Protection.
+10. Relevant Ethiopian proclamations, regulations, and directives.
+
+### 12.3 Google Search Grounding Integration
+
+Integrate Google Search Grounding through a secure backend service.
+
+Requirements:
+
+- Use the supported Google Search Grounding API or model integration.
+- Do not expose API keys or credentials in frontend code.
+- Retrieve current information from relevant and authoritative sources.
+- Prioritize official Ethiopian government websites, ministries, regulatory institutions, and published legal documents.
+- Display the original source URL, publisher, publication date (when available), and retrieval date.
+- Provide citations for factual claims.
+- Clearly distinguish verified legal documents from secondary commentary.
+- Identify conflicting or superseded legal provisions where reliable evidence exists.
+- Never fabricate legal references, proclamation numbers, article numbers, or regulatory requirements.
+- If authoritative information cannot be verified, clearly communicate the limitation.
+
+### 12.4 Intelligent Search Results
+
+Display search results using organized result cards:
+
+- Document / Policy Title.
+- Document Type.
+- Issuing Authority.
+- Proclamation / Regulation Number.
+- Publication Date.
+- Effective Date, if available.
+- Relevant Legal Articles.
+- Short AI-generated summary.
+- Relevance to EPDMS.
+- Original Source Link.
+- Verification Status.
+
+Include actions:
+- View Original Document.
+- Read AI Summary.
+- Save to Reference Library.
+- Compare Legal Frameworks.
+- Copy Citation.
+
+### 12.5 EPDMS Contextual Intelligence
+
+The AI search feature should understand the EPDMS business context.
+
+When a user searches for a policy or regulation, explain its potential relevance to:
+
+- Organizational hierarchy.
+- Delegation of authority.
+- Strategic objective cascading.
+- Employee performance evaluation.
+- KPI accountability.
+- Approval workflows.
+- Management reporting.
+- Organizational governance.
+
+Do not automatically modify organizational configurations or legal compliance settings based on search results. All policy-based changes must require authorized human review and approval.
+
+---
+
+# 13. EXECUTIVE DASHBOARD WIDGET – OVERVIEW MODULE
+
+Create a reusable and responsive `DashboardWidget` component using **Recharts** to visualize important organizational performance and administrative indicators.
+
+The dashboard must provide senior management with an immediate understanding of organizational structure, delegation activities, approval workloads, and workforce distribution.
+
+### 13.1 Executive KPI Summary Cards
+
+Create attractive summary cards for:
+
+1. Active Delegations.
+2. Pending Approvals.
+3. Approved Delegations.
+4. Expired Delegations.
+5. Total Organizational Units.
+6. Total Employees.
+7. Active Departments.
+8. Pending Administrative Actions.
+
+Each card should display:
+
+- KPI title.
+- Current value.
+- Previous-period comparison.
+- Percentage change.
+- Relevant status indicator.
+- Appropriate icon.
+- Click-through navigation to detailed records.
+
+All values must be retrieved dynamically from actual application data.
+
+### 13.2 Recharts Visualization Components
+
+Implement the following interactive charts:
+
+**A. Active Delegations Overview**
+- Use a bar chart or area chart.
+- Show active delegations over time.
+- Support monthly, quarterly, and annual filtering.
+- Differentiate active, expired, revoked, and pending delegations.
+
+**B. Pending Approvals Analysis**
+- Use a horizontal bar chart or donut chart.
+- Display approval workloads by organizational level.
+- Show pending approvals by department, branch, and responsible approver.
+- Highlight overdue approvals.
+
+**C. Organizational Hierarchy Headcount Distribution**
+- Use a treemap, bar chart, or hierarchical visualization.
+- Show employee distribution across:
+  - Head Office.
+  - 19 branches.
+  - Departments.
+  - Directorates.
+  - Teams.
+  - Individual organizational units.
+- Allow drill-down from enterprise level to branch, department, and team.
+- Display headcount and percentage distribution.
+
+**D. Branch Performance Comparison**
+- Use a grouped bar chart.
+- Compare branch-level organizational performance.
+- Include KPI achievement, pending approvals, and active delegations.
+- Support filtering by branch and reporting period.
+
+**E. Approval Workflow Trend**
+- Use a line chart.
+- Display submitted, approved, rejected, and pending requests over time.
+- Identify approval bottlenecks.
+
+### 13.3 Dashboard Interactivity
+
+All charts must support:
+
+- Dynamic tooltips.
+- Interactive legends.
+- Date-range filters.
+- Organizational unit filters.
+- Branch filters.
+- Drill-down navigation.
+- Responsive resizing.
+- Export to PDF, Excel, and image where supported.
+- Loading, empty-data, and error states.
+
+Clicking any chart segment or data point should navigate to the relevant detailed view with the corresponding filters applied.
+
+### 13.4 Role-Based Dashboard Personalization
+
+Implement dashboard visibility based on RBAC permissions.
+
+**General Director / Executive Management**
+- Enterprise-wide organizational performance.
+- All 19 branches.
+- Delegation status.
+- Approval bottlenecks.
+- Headcount distribution.
+- Strategic KPI achievement.
+
+**Department / Directorate Heads**
+- Their organizational units.
+- Assigned delegations.
+- Pending approvals.
+- Departmental KPIs.
+- Employee performance distribution.
+
+**Branch Managers**
+- Branch-specific performance.
+- Branch workforce distribution.
+- Pending approvals.
+- Assigned strategic objectives and KPIs.
+
+**Team Leaders**
+- Team-level performance.
+- Assigned tasks and KPIs.
+- Employee progress.
+- Outstanding approvals.
+
+**Individual Employees**
+- Personal KPI achievement.
+- Assigned objectives.
+- Delegation responsibilities.
+- Pending actions and approvals.
+
+Never expose unauthorized organizational or employee information.
+
+### 13.5 Technical Implementation
+
+Create reusable components:
+
+- `DashboardWidget`
+- `ExecutiveSummaryCards`
+- `ActiveDelegationsChart`
+- `PendingApprovalsChart`
+- `HierarchyHeadcountChart`
+- `BranchPerformanceChart`
+- `ApprovalWorkflowTrend`
+- `DashboardFilterPanel`
+
+Use Recharts for data visualization and the existing application design system for layout and styling.
+
+Implement:
+
+- Backend aggregation APIs.
+- Efficient database queries.
+- Pagination for detailed datasets.
+- Server-side authorization.
+- Caching for frequently requested dashboard summaries.
+- Consistent date and reporting-period calculations.
+- Audit logging for sensitive administrative actions.
+
+Avoid hardcoded sample statistics in production.
+
+### 13.6 Performance and Scalability
+
+The dashboard must support:
+- More than 10,000 employees.
+- Head Office and 19 branches.
+- Multiple organizational levels.
+- Large KPI measurement datasets.
+- Concurrent users.
+- Efficient filtering and aggregation.
+
+Avoid loading all employee and KPI records into the browser. Use optimized backend aggregation and return only the data needed for each visualization.
+
+---
+
+# 14. INTEGRATION WITH THE EXISTING BSC AND EPDMS PLATFORM
+
+Ensure all three capabilities work together:
+
+1. **BSC Perspective Management:** Defines the four core strategic perspectives.
+2. **Executive Overview Dashboard:** Provides real-time visibility into organizational performance, delegation, approvals, and workforce distribution.
+3. **Intelligent Policy Search:** Provides grounded information about relevant Ethiopian administrative and legal frameworks.
+
+Maintain consistent navigation, authentication, RBAC, organizational context, and UI design.
+
+The policy-search feature must remain independent of the KPI calculation engine. However, verified policies can inform strategic objective definitions, KPI requirements, and administrative workflows through authorized review.
+
+# 15. ADDITIONAL ACCEPTANCE CRITERIA
+
+The implementation will be accepted only when:
+
+1. Policy search returns grounded results with verifiable source citations.
+2. Official Ethiopian sources receive priority.
+3. Search results show publication and retrieval dates where available.
+4. Legal references are not fabricated.
+5. The OverviewModule contains fully functional executive KPI cards.
+6. Recharts visualizations display actual backend data.
+7. Organizational headcount charts support hierarchical drill-down.
+8. Pending approval charts identify organizational bottlenecks.
+9. Branch-level data is filtered according to user permissions.
+10. Dashboard filters update all relevant widgets.
+11. Dashboard components handle loading, errors, and empty datasets.
+12. Performance remains acceptable with more than 10,000 employees.
+13. All navigation and drill-down actions work correctly.
+14. The implementation preserves existing EPDMS and BSC functionality.
+
+**FINAL DEVELOPMENT INSTRUCTION:** Inspect the existing `OverviewModule`, organizational entities, delegation module, approval workflow, employee records, KPI entities, and existing dashboard components before implementation. Reuse existing services and database relationships. Implement complete backend and frontend functionality rather than static visual mockups. Validate data accuracy, security, responsiveness, integration, and performance before marking the work complete.
+
+**Final Instruction:**
+
+Design and develop this platform as a comprehensive Enterprise Balanced Scorecard and Employee Performance Management System, where strategic planning starts at the General Director level, cascades to every organizational unit and employee, and actual implementation results are consolidated upward to determine the organization's overall performance.
+
+Prioritize strategic alignment, measurable accountability, accurate performance calculations, transparent evaluations, enterprise security, attractive UI/UX, and scalable architecture.
+
+Do not compromise business logic or calculation accuracy for visual appearance. Deliver a professional, production-ready enterprise system rather than a basic performance tracking application.

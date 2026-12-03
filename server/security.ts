@@ -37,21 +37,32 @@ export function computeEffectiveAuthContext(
 
   const modules: AdminModuleKey[] = [
     'BalancedScorecard',
-    'ResultAcceptance',
+    'StrategyMaps',
     'Cascading',
+    'KpiTracking',
+    'InitiativesRisks',
+    'PlanImport',
+    'Appraisals',
+    'ResultAcceptance',
+    'ContinuousReview',
+    'Pip',
+    'Feedback360',
+    'CandidatePromotion',
+    'BscEligibility',
+    'AnalyticsInsights',
     'OrgStructure',
     'MiniHrm',
-    'JobTitle',
+    'Branch',
     'Department',
     'Team',
-    'Branch',
-    'CandidatePromotion',
-    'Delegation',
+    'JobTitle',
+    'ApprovalHub',
+    'EngagementHub',
     'Governance',
-    'Settings',
-    'BscEligibility',
-    'PlanImport',
+    'Delegation',
     'Account',
+    'PlatformOps',
+    'Settings',
     'Audit',
   ];
 
@@ -174,6 +185,46 @@ export function isOrgUnitInScope(
   return allowedSet.has(targetOrgUnitId);
 }
 
+export function isTeamAuthorized(ctx: AuthenticatedContext): boolean {
+  const teamRoles = new Set([
+    'EnterpriseAdmin',
+    'HrGovernanceAdmin',
+    'DeputyGeneralDirector',
+    'DirectorateDirector',
+    'BranchDirector',
+    'DepartmentSupervisor',
+    'TeamLeader',
+    'TeamSpecialist',
+  ]);
+  if (ctx.user.roles.some((r) => teamRoles.has(r))) return true;
+  if (ctx.permissions.Team?.includes('Read')) return true;
+  if (ctx.activeDelegations.length > 0 && ctx.scopeLevel !== 'Self') return true;
+  return false;
+}
+
+export function isMonitoringAuthorized(ctx: AuthenticatedContext): boolean {
+  return isTeamAuthorized(ctx) || ctx.user.roles.includes('ComplianceAuditor');
+}
+
+export function isAnalyticsAuthorized(ctx: AuthenticatedContext): boolean {
+  return ctx.permissions.AnalyticsInsights?.includes('Read') ?? false;
+}
+
+export function isEmployeeInScope(
+  store: EnterpriseDataStore,
+  ctx: AuthenticatedContext,
+  employeeId?: string | null,
+  employeeOrgUnitId?: string | null
+): boolean {
+  if (ctx.scopeLevel === 'OrganizationWide') return true;
+  if (employeeId && employeeId === ctx.user.employeeId) return true;
+  if (ctx.scopeLevel === 'Self') return false;
+  const resolvedUnitId =
+    employeeOrgUnitId ??
+    (employeeId ? store.employees.find((e) => e.id === employeeId)?.orgUnitId : undefined);
+  return isOrgUnitInScope(store, ctx, resolvedUnitId);
+}
+
 export function bscAccessGuard(
   store: EnterpriseDataStore,
   module: AdminModuleKey,
@@ -187,6 +238,38 @@ export function bscAccessGuard(
       res.status(403).json({
         error: 'Forbidden',
         message: `BscAccessGuard denied ${action} on ${module} for ${ctx.user.username}`,
+      });
+      return;
+    }
+    (req as Request & { authCtx?: AuthenticatedContext }).authCtx = ctx;
+    next();
+  };
+}
+
+export function teamAccessGuard(store: EnterpriseDataStore) {
+  return (req: Request, res: Response, next: NextFunction) => {
+    const requestedUserId = req.header('x-active-user-id') || (req.query.activeUserId as string | undefined);
+    const ctx = computeEffectiveAuthContext(store, requestedUserId);
+    if (!isTeamAuthorized(ctx)) {
+      res.status(403).json({
+        error: 'Forbidden',
+        message: `Team access required for ${ctx.user.username}`,
+      });
+      return;
+    }
+    (req as Request & { authCtx?: AuthenticatedContext }).authCtx = ctx;
+    next();
+  };
+}
+
+export function monitoringAccessGuard(store: EnterpriseDataStore) {
+  return (req: Request, res: Response, next: NextFunction) => {
+    const requestedUserId = req.header('x-active-user-id') || (req.query.activeUserId as string | undefined);
+    const ctx = computeEffectiveAuthContext(store, requestedUserId);
+    if (!isMonitoringAuthorized(ctx)) {
+      res.status(403).json({
+        error: 'Forbidden',
+        message: `Monitoring & compliance access required for ${ctx.user.username}`,
       });
       return;
     }

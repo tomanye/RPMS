@@ -59,7 +59,15 @@ const PERSPECTIVE_STYLES: Record<BscPerspective, { card: string; text: string }>
   LearningGrowth: { card: 'border-[#DFD4FE] bg-[#F4F0FF]', text: 'text-violet-700' },
 };
 
-export const BalancedScorecardModule: React.FC = () => {
+export interface BalancedScorecardModuleProps {
+  scopeMode?: 'personal' | 'team' | 'org';
+  headingTitle?: string;
+}
+
+export const BalancedScorecardModule: React.FC<BalancedScorecardModuleProps> = ({
+  scopeMode = 'org',
+  headingTitle,
+}) => {
   const { dict, lang, calendarMode, can, pushToast } = useAdmin();
 
   const [periodId, setPeriodId] = useState('PER-2019-EC');
@@ -115,6 +123,7 @@ export const BalancedScorecardModule: React.FC = () => {
       const qs = new URLSearchParams({ periodId });
       if (orgUnitId) qs.set('orgUnitId', orgUnitId);
       if (perspectiveFilter) qs.set('perspective', perspectiveFilter);
+      if (scopeMode === 'personal') qs.set('scopeMode', 'personal');
       const [res, cons] = await Promise.all([
         apiRequest<ScorecardResponse>(`/api/bsc/scorecards?${qs.toString()}`),
         apiRequest<BscConsolidationSummary>(`/api/bsc/consolidation?periodId=${encodeURIComponent(periodId)}`),
@@ -347,7 +356,7 @@ export const BalancedScorecardModule: React.FC = () => {
       {/* Header */}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-slate-900">{dict.bsc.title}</h1>
+          <h1 className="text-xl font-bold tracking-tight text-slate-900">{headingTitle || dict.bsc.title}</h1>
           <p className="mt-1 text-xs text-slate-500">{dict.bsc.subtitle}</p>
         </div>
 

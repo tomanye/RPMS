@@ -1,15 +1,31 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
+  Activity,
   AlertTriangle,
   Award,
   BadgeDollarSign,
   Building2,
+  CheckSquare,
+  ClipboardCheck,
+  Flag,
+  FolderKanban,
   GitFork,
+  Inbox,
   ScrollText,
   Target,
   TrendingUp,
   UserCheck,
+  UsersRound,
 } from 'lucide-react';
+import {
+  CartesianGrid,
+  Line,
+  LineChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
 import { useAdmin } from '../../context/AdminContext';
 import { apiRequest } from '../../services/apiClient';
 import type { AdminNavKey, ExecutiveDashboardPayload } from '../../types/admin';
@@ -37,7 +53,7 @@ const INITIAL_FILTERS: DashboardFilterState = {
 export const OverviewModule: React.FC<{ onNavigate: (mod: AdminNavKey) => void }> = ({
   onNavigate,
 }) => {
-  const { dict, lang, activePersonaId, can } = useAdmin();
+  const { dict, lang, activePersonaId, can, canAccessNav, capabilities } = useAdmin();
   const [filters, setFilters] = useState<DashboardFilterState>(INITIAL_FILTERS);
   const [drillTrail, setDrillTrail] = useState<HierarchyDrillCrumb[]>([]);
   const [dashboard, setDashboard] = useState<ExecutiveDashboardPayload | null>(null);
@@ -81,7 +97,7 @@ export const OverviewModule: React.FC<{ onNavigate: (mod: AdminNavKey) => void }
   }, [activePersonaId]);
 
   const safeNavigate = (mod: AdminNavKey) => {
-    if (mod === 'Overview' || can(mod, 'Read')) {
+    if (canAccessNav(mod)) {
       onNavigate(mod);
     }
   };
@@ -89,6 +105,7 @@ export const OverviewModule: React.FC<{ onNavigate: (mod: AdminNavKey) => void }
   const totalBranchesCount = dashboard?.filterOptions.branches.length ?? 19;
   const totalEmployeesKpi =
     dashboard?.kpis.find((k) => k.key === 'totalEmployees')?.value ?? 10420;
+  const ws = dashboard?.bscWorkspaceMetrics;
 
   return (
     <div className="space-y-5">
@@ -132,26 +149,30 @@ export const OverviewModule: React.FC<{ onNavigate: (mod: AdminNavKey) => void }
             </h2>
 
             <div className="flex flex-wrap items-center gap-2 pt-1">
-              {can('BalancedScorecard', 'Read') && (
-                <button
-                  type="button"
-                  onClick={() => safeNavigate('BalancedScorecard')}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200/90 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 shadow-2xs transition-colors hover:border-emerald-300 hover:text-emerald-700 whitespace-nowrap"
-                >
-                  <Target className="h-3.5 w-3.5 text-emerald-600" />
-                  {dict.nav.BalancedScorecard}
-                </button>
-              )}
-              {can('Cascading', 'Read') && (
-                <button
-                  type="button"
-                  onClick={() => safeNavigate('Cascading')}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200/90 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 shadow-2xs transition-colors hover:border-emerald-300 hover:text-emerald-700 whitespace-nowrap"
-                >
-                  <GitFork className="h-3.5 w-3.5 text-emerald-600" />
-                  {dict.nav.Cascading}
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={() => safeNavigate('MyObjectives')}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200/90 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 shadow-2xs transition-colors hover:border-emerald-300 hover:text-emerald-700 whitespace-nowrap"
+              >
+                <Target className="h-3.5 w-3.5 text-emerald-600" />
+                {dict.nav.MyObjectives}
+              </button>
+              <button
+                type="button"
+                onClick={() => safeNavigate('MyKpis')}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200/90 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 shadow-2xs transition-colors hover:border-emerald-300 hover:text-emerald-700 whitespace-nowrap"
+              >
+                <Activity className="h-3.5 w-3.5 text-emerald-600" />
+                {dict.nav.MyKpis}
+              </button>
+              <button
+                type="button"
+                onClick={() => safeNavigate('MyDeliverables')}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200/90 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 shadow-2xs transition-colors hover:border-emerald-300 hover:text-emerald-700 whitespace-nowrap"
+              >
+                <FolderKanban className="h-3.5 w-3.5 text-emerald-600" />
+                {dict.nav.MyDeliverables}
+              </button>
               {can('OrgStructure', 'Read') && (
                 <button
                   type="button"
@@ -200,9 +221,9 @@ export const OverviewModule: React.FC<{ onNavigate: (mod: AdminNavKey) => void }
             <div className="rounded-xl border border-emerald-200/80 bg-white/90 px-4 py-3 shadow-2xs">
               <div className="flex items-center gap-2 text-[11px] font-medium text-slate-500">
                 <span>{lang === 'am' ? 'ንቁ የአፈጻጸም ዑደት' : 'Active Performance Cycle'}</span>
-                <span className="inline-flex items-center gap-1 rounded bg-emerald-50 px-1.5 py-0.5 font-medium text-emerald-700">
+                <span className="inline-flex items-center gap-1 rounded bg-emerald-50 px-1.5 py-0.5 font-mono-tabular font-medium text-emerald-700">
                   <TrendingUp className="h-3 w-3" />
-                  100%
+                  {ws ? `${ws.overallObjectiveAchievement.toFixed(1)}%` : '100%'}
                 </span>
               </div>
               <div className="mt-1 font-mono-tabular text-xl font-bold text-emerald-700">
@@ -215,6 +236,160 @@ export const OverviewModule: React.FC<{ onNavigate: (mod: AdminNavKey) => void }
           </div>
         </div>
       </section>
+
+      {/* Real Calculated BSC Workspace Metrics Strip */}
+      {ws && (
+        <section className="space-y-4">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+            <button
+              type="button"
+              onClick={() => safeNavigate('MyObjectives')}
+              className="rounded-xl border border-slate-200 bg-white p-3.5 text-left transition-colors hover:border-emerald-300"
+            >
+              <div className="flex items-center justify-between text-[11px] text-slate-500">
+                <span>Assigned Objectives</span>
+                <Target className="h-3.5 w-3.5 text-emerald-600" />
+              </div>
+              <div className="mt-1.5 font-mono-tabular text-xl font-bold text-slate-900">
+                {ws.totalAssignedObjectives}
+              </div>
+              <div className="mt-0.5 font-mono-tabular text-[11px] text-emerald-700">
+                {ws.overallObjectiveAchievement.toFixed(1)}% achievement
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => safeNavigate('MyKpis')}
+              className="rounded-xl border border-slate-200 bg-white p-3.5 text-left transition-colors hover:border-emerald-300"
+            >
+              <div className="flex items-center justify-between text-[11px] text-slate-500">
+                <span>KPI Achievement</span>
+                <Activity className="h-3.5 w-3.5 text-blue-600" />
+              </div>
+              <div className="mt-1.5 font-mono-tabular text-xl font-bold text-slate-900">
+                {ws.kpiAchievementPercent.toFixed(1)}%
+              </div>
+              <div className="mt-0.5 font-mono-tabular text-[11px] text-slate-500">
+                {ws.alignmentStatusPercent.toFixed(0)}% aligned cascade
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => safeNavigate('MyInitiatives')}
+              className="rounded-xl border border-slate-200 bg-white p-3.5 text-left transition-colors hover:border-emerald-300"
+            >
+              <div className="flex items-center justify-between text-[11px] text-slate-500">
+                <span>Active Initiatives</span>
+                <Flag className="h-3.5 w-3.5 text-violet-600" />
+              </div>
+              <div className="mt-1.5 font-mono-tabular text-xl font-bold text-slate-900">
+                {ws.activeInitiatives}
+              </div>
+              <div className="mt-0.5 text-[11px] text-slate-500">Scoped programs</div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => safeNavigate('MyDeliverables')}
+              className="rounded-xl border border-slate-200 bg-white p-3.5 text-left transition-colors hover:border-emerald-300"
+            >
+              <div className="flex items-center justify-between text-[11px] text-slate-500">
+                <span>Pending Deliverables</span>
+                <CheckSquare className="h-3.5 w-3.5 text-amber-600" />
+              </div>
+              <div className="mt-1.5 font-mono-tabular text-xl font-bold text-slate-900">
+                {ws.pendingDeliverables}
+              </div>
+              <div className={`mt-0.5 font-mono-tabular text-[11px] ${ws.overdueActionItems > 0 ? 'text-red-600 font-semibold' : 'text-slate-500'}`}>
+                {ws.overdueActionItems} overdue action(s)
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => safeNavigate('MyApprovals')}
+              className="rounded-xl border border-slate-200 bg-white p-3.5 text-left transition-colors hover:border-emerald-300"
+            >
+              <div className="flex items-center justify-between text-[11px] text-slate-500">
+                <span>Approvals &amp; Reviews</span>
+                <Inbox className="h-3.5 w-3.5 text-emerald-600" />
+              </div>
+              <div className="mt-1.5 font-mono-tabular text-xl font-bold text-slate-900">
+                {ws.pendingApprovals} / {ws.upcomingReviews}
+              </div>
+              <div className="mt-0.5 text-[11px] text-slate-500">Inbox · Pending sign-offs</div>
+            </button>
+          </div>
+
+          {/* Trend Sparkline + Optional Team Summary Row */}
+          <div className={`grid gap-4 ${ws.teamPerformanceSummary && capabilities?.isTeamUser ? 'lg:grid-cols-3' : 'grid-cols-1'}`}>
+            <div className={`rounded-xl border border-slate-200 bg-white p-4 ${ws.teamPerformanceSummary && capabilities?.isTeamUser ? 'lg:col-span-2' : ''}`}>
+              <div className="flex items-center justify-between">
+                <div>
+                  <h3 className="text-xs font-bold text-slate-900">Quarterly BSC Objective &amp; KPI Trend</h3>
+                  <p className="text-[11px] text-slate-500">Computed live from your authorized Q1–Q4 scorecard data</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => safeNavigate('MyAlignment')}
+                  className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 hover:underline"
+                >
+                  <GitFork className="h-3 w-3" /> Alignment ({ws.alignmentStatusPercent}%)
+                </button>
+              </div>
+              <div className="mt-3 h-40 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <LineChart data={ws.performanceTrendSeries} margin={{ top: 6, right: 16, left: -16, bottom: 0 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                    <XAxis dataKey="quarter" tick={{ fontSize: 11, fill: '#475569' }} />
+                    <YAxis domain={[60, 110]} tick={{ fontSize: 11, fill: '#475569' }} unit="%" />
+                    <Tooltip />
+                    <Line type="monotone" dataKey="actualScore" name="Actual Score %" stroke="#059669" strokeWidth={2} />
+                    <Line type="monotone" dataKey="targetScore" name="Target %" stroke="#2563eb" strokeWidth={2} />
+                  </LineChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+
+            {ws.teamPerformanceSummary && capabilities?.isTeamUser && (
+              <div className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-4 flex flex-col justify-between">
+                <div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-slate-900">My Team Summary</span>
+                    <UsersRound className="h-4 w-4 text-emerald-600" />
+                  </div>
+                  <p className="mt-0.5 text-[11px] text-slate-500">
+                    {ws.teamPerformanceSummary.teamNameEn} ({ws.teamPerformanceSummary.memberCount} staff)
+                  </p>
+                  <div className="mt-3 grid grid-cols-2 gap-2.5">
+                    <div className="rounded-lg border border-white bg-white p-2.5">
+                      <div className="text-[11px] text-slate-500">Avg Team Score</div>
+                      <div className="font-mono-tabular text-lg font-bold text-emerald-700">
+                        {ws.teamPerformanceSummary.avgAppraisalScore.toFixed(1)}%
+                      </div>
+                    </div>
+                    <div className="rounded-lg border border-white bg-white p-2.5">
+                      <div className="text-[11px] text-slate-500">On Track (≥85%)</div>
+                      <div className="font-mono-tabular text-lg font-bold text-slate-900">
+                        {ws.teamPerformanceSummary.onTrackCount}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => safeNavigate('TeamObjectives')}
+                  className="mt-3 inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
+                >
+                  <ClipboardCheck className="h-3.5 w-3.5" /> Open My Team Workspace
+                </button>
+              </div>
+            )}
+          </div>
+        </section>
+      )}
 
       {/* Intelligent Ethiopian Policy & Legal Framework Search (Section 12) */}
       <PolicySearchPanel />

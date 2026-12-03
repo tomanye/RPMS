@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { KeyRound, Lock, Plus, Search, Shield, Unlock, UserCog } from 'lucide-react';
+import { KeyRound, Lock, Plus, Search, Shield, Trash2, Unlock, UserCog } from 'lucide-react';
 import { PermissionGuard, useAdmin } from '../../context/AdminContext';
 import { apiRequest } from '../../services/apiClient';
 import type {
@@ -18,21 +18,32 @@ import { StatusMarker } from '../common/StatusMarker';
 
 const MODULES: AdminModuleKey[] = [
   'BalancedScorecard',
-  'ResultAcceptance',
+  'StrategyMaps',
   'Cascading',
+  'KpiTracking',
+  'InitiativesRisks',
+  'PlanImport',
+  'Appraisals',
+  'ResultAcceptance',
+  'ContinuousReview',
+  'Pip',
+  'Feedback360',
+  'CandidatePromotion',
+  'BscEligibility',
+  'AnalyticsInsights',
   'OrgStructure',
   'MiniHrm',
-  'JobTitle',
+  'Branch',
   'Department',
   'Team',
-  'Branch',
-  'CandidatePromotion',
-  'Delegation',
+  'JobTitle',
+  'ApprovalHub',
+  'EngagementHub',
   'Governance',
-  'Settings',
-  'BscEligibility',
-  'PlanImport',
+  'Delegation',
   'Account',
+  'PlatformOps',
+  'Settings',
   'Audit',
 ];
 
@@ -91,6 +102,10 @@ export const AccountModule: React.FC = () => {
     resetPassword: '',
   });
   const [formError, setFormError] = useState('');
+  const [roleModalOpen, setRoleModalOpen] = useState(false);
+  const [newRoleForm, setNewRoleForm] = useState({ name: '', descriptionEn: '' });
+  const [roleError, setRoleError] = useState('');
+  const [resetBanner, setResetBanner] = useState<{ username: string; tempPassword: string } | null>(null);
 
   const loadUsers = useCallback(async () => {
     setLoading(true);
@@ -222,6 +237,57 @@ export const AccountModule: React.FC = () => {
     }
   };
 
+  const handleResetPassword = async (u: UserAccount) => {
+    try {
+      const res = await apiRequest<{ username: string; tempPassword: string }>(
+        `/api/admin/users/${u.id}/reset-password`,
+        { method: 'POST' }
+      );
+      setResetBanner(res);
+      pushToast({
+        title: 'Password Reset Issued',
+        message: `Temporary scrypt password generated for @${res.username}.`,
+        kind: 'success',
+      });
+    } catch (err) {
+      pushToast({ title: 'Reset Failed', message: (err as Error).message, kind: 'error' });
+    }
+  };
+
+  const handleCreateRole = async () => {
+    if (!newRoleForm.name.trim()) {
+      setRoleError('Role name is required.');
+      return;
+    }
+    try {
+      const created = await apiRequest<RoleDefinition>('/api/admin/roles', {
+        method: 'POST',
+        body: JSON.stringify(newRoleForm),
+      });
+      setRoles((prev) => [...prev, created]);
+      setSelectedRoleIdx(roles.length);
+      setRoleModalOpen(false);
+      setRoleError('');
+      setNewRoleForm({ name: '', descriptionEn: '' });
+      pushToast({ title: 'Role Created', message: created.name, kind: 'success' });
+    } catch (err) {
+      setRoleError((err as Error).message);
+    }
+  };
+
+  const handleDeleteRole = async (role: RoleDefinition) => {
+    try {
+      await apiRequest(`/api/admin/roles/${role.id}`, { method: 'DELETE' });
+      const next = roles.filter((r) => r.id !== role.id);
+      setRoles(next);
+      setSelectedRoleIdx(0);
+      await refreshPermissions();
+      pushToast({ title: 'Role Deleted', message: `${role.name} removed.`, kind: 'info' });
+    } catch (err) {
+      pushToast({ title: 'Delete Denied', message: (err as Error).message, kind: 'error' });
+    }
+  };
+
   const toggleMatrixPermission = async (mod: AdminModuleKey, action: PermissionAction) => {
     const role = roles[selectedRoleIdx];
     if (!role) return;
@@ -311,6 +377,14 @@ export const AccountModule: React.FC = () => {
             </button>
             <button
               type="button"
+              onClick={() => void handleResetPassword(u)}
+              className="inline-flex items-center gap-1 rounded border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50"
+            >
+              <KeyRound className="h-3 w-3" />
+              Reset PW
+            </button>
+            <button
+              type="button"
               onClick={() => quickToggleLock(u)}
               className="inline-flex items-center gap-1 rounded border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50"
             >
@@ -367,6 +441,24 @@ export const AccountModule: React.FC = () => {
           </PermissionGuard>
         </div>
       </div>
+
+      {resetBanner && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-900">
+          <div>
+            Temporary password for <strong>@{resetBanner.username}</strong>:{' '}
+            <code className="ml-1 rounded bg-white px-2 py-0.5 font-mono-tabular font-bold text-slate-900">
+              {resetBanner.tempPassword}
+            </code>
+          </div>
+          <button
+            type="button"
+            onClick={() => setResetBanner(null)}
+            className="rounded border border-amber-300 bg-white px-2.5 py-1 text-[11px] font-medium text-amber-900"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
 
       {tab === 'users' && (
         <EnterpriseDataGrid
@@ -451,6 +543,31 @@ export const AccountModule: React.FC = () => {
                   {r.name}
                 </button>
               ))}
+              <PermissionGuard module="Account" action="Create">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRoleError('');
+                    setRoleModalOpen(true);
+                  }}
+                  className="inline-flex items-center gap-1 rounded-md border border-emerald-300 bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>New Role</span>
+                </button>
+              </PermissionGuard>
+              {activeRole && !activeRole.isSystem && (
+                <PermissionGuard module="Account" action="Delete">
+                  <button
+                    type="button"
+                    onClick={() => void handleDeleteRole(activeRole)}
+                    className="inline-flex items-center gap-1 rounded-md border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-medium text-red-700 hover:bg-red-100"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    <span>Delete Role</span>
+                  </button>
+                </PermissionGuard>
+              )}
             </div>
             <div className="text-xs text-slate-500">
               Live toggles immediately sync <span className="font-mono-tabular">/Account/Account/PermissionsJson</span>
@@ -629,6 +746,53 @@ export const AccountModule: React.FC = () => {
                 </option>
               ))}
             </select>
+          </div>
+        </div>
+      </EnterprisePopup>
+
+      {/* New Custom Role Modal */}
+      <EnterprisePopup
+        open={roleModalOpen}
+        onClose={() => setRoleModalOpen(false)}
+        title="Create Custom Enterprise RBAC Role"
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => setRoleModalOpen(false)}
+              className="rounded-md border border-slate-300 bg-white px-4 py-2 text-xs font-medium text-slate-700"
+            >
+              {dict.common.cancel}
+            </button>
+            <button
+              type="button"
+              onClick={handleCreateRole}
+              className="rounded-md bg-emerald-600 px-4 py-2 text-xs font-medium text-white hover:bg-emerald-700"
+            >
+              Create Role
+            </button>
+          </>
+        }
+      >
+        <div className="space-y-3 text-xs">
+          {roleError && <div className="rounded-md bg-red-50 px-3 py-2 text-red-700">{roleError}</div>}
+          <div>
+            <label className="block font-medium text-slate-700">Role Name *</label>
+            <input
+              value={newRoleForm.name}
+              onChange={(e) => setNewRoleForm({ ...newRoleForm, name: e.target.value })}
+              placeholder="RegionalBscCoordinator"
+              className="mt-1 w-full rounded-md border border-slate-300 px-3 py-1.5"
+            />
+          </div>
+          <div>
+            <label className="block font-medium text-slate-700">Role Description</label>
+            <input
+              value={newRoleForm.descriptionEn}
+              onChange={(e) => setNewRoleForm({ ...newRoleForm, descriptionEn: e.target.value })}
+              placeholder="Coordinates quarterly BSC submissions across assigned hub branches"
+              className="mt-1 w-full rounded-md border border-slate-300 px-3 py-1.5"
+            />
           </div>
         </div>
       </EnterprisePopup>

@@ -3,12 +3,61 @@ import { getDict, type TranslationDict } from '../i18n/translations';
 import { apiRequest, setActiveUserId } from '../services/apiClient';
 import type {
   AdminModuleKey,
+  AdminNavKey,
   CalendarMode,
   Language,
   PermissionAction,
   PermissionsJsonPayload,
   RealtimeJobEvent,
+  WorkspaceCapabilities,
+  WorkspaceNavKey,
+  WorkspaceNotificationBadges,
 } from '../types/admin';
+
+const GROUP_1_KEYS = new Set<WorkspaceNavKey>([
+  'MyObjectives',
+  'MyKpis',
+  'MyInitiatives',
+  'MyStrategyMap',
+  'MyTargetsThresholds',
+  'MyWeightings',
+  'MyAlignment',
+]);
+
+const GROUP_2_KEYS = new Set<WorkspaceNavKey>([
+  'MyDeliverables',
+  'MyApprovals',
+  'MyReviews',
+  'MyDelegations',
+  'MyActionItems',
+  'MyEvidenceVault',
+]);
+
+const GROUP_3_TEAM_KEYS = new Set<WorkspaceNavKey>([
+  'TeamObjectives',
+  'TeamKpis',
+  'TeamReviews',
+  'TeamWorkload',
+  'TeamRecognition',
+  'TeamDevelopment',
+]);
+
+const GROUP_4_MONITORING_KEYS = new Set<WorkspaceNavKey>([
+  'MyTimeline',
+  'MyEscalations',
+  'MyNotifications',
+  'MyAuditTrail',
+  'MyComplianceStatus',
+  'MyRiskRegister',
+]);
+
+const GROUP_5_ANALYTICS_KEYS = new Set<WorkspaceNavKey>([
+  'MyDashboard',
+  'MyPerformanceTrends',
+  'MyBenchmarks',
+  'MyReports',
+  'MyForecasts',
+]);
 
 declare global {
   interface Window {
@@ -45,17 +94,28 @@ interface AdminContextValue {
   setCalendarMode: (mode: CalendarMode) => void;
   dict: TranslationDict;
   permissionsPayload: PermissionsJsonPayload | null;
+  capabilities: WorkspaceCapabilities | null;
+  workspaceBadges: WorkspaceNotificationBadges;
   personas: PersonaOption[];
   activePersonaId: string;
   switchPersona: (userId: string) => Promise<void>;
   refreshPermissions: () => Promise<void>;
   can: (module: AdminModuleKey, action: PermissionAction) => boolean;
+  canAccessNav: (navKey: AdminNavKey) => boolean;
   toasts: ToastItem[];
   pushToast: (toast: Omit<ToastItem, 'id'>) => void;
   dismissToast: (id: string) => void;
   signalrConnected: boolean;
   realtimeTick: number;
 }
+
+const DEFAULT_BADGES: WorkspaceNotificationBadges = {
+  pendingApprovals: 0,
+  overdueItems: 0,
+  activeEscalations: 0,
+  unreadNotifications: 0,
+  pendingReviews: 0,
+};
 
 const AdminContext = createContext<AdminContextValue | null>(null);
 
@@ -94,6 +154,31 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       return permissionsPayload.permissions[module]?.includes(action) ?? false;
     },
     [permissionsPayload]
+  );
+
+  const capabilities = permissionsPayload?.capabilities ?? null;
+  const workspaceBadges = permissionsPayload?.workspaceBadges ?? DEFAULT_BADGES;
+
+  const canAccessNav = useCallback(
+    (navKey: AdminNavKey): boolean => {
+      if (!permissionsPayload) return navKey === 'Overview';
+      if (navKey === 'Overview') return true;
+      const wsKey = navKey as WorkspaceNavKey;
+      if (GROUP_1_KEYS.has(wsKey) || GROUP_2_KEYS.has(wsKey)) {
+        return true;
+      }
+      if (GROUP_3_TEAM_KEYS.has(wsKey)) {
+        return Boolean(permissionsPayload.capabilities?.isTeamUser);
+      }
+      if (GROUP_4_MONITORING_KEYS.has(wsKey)) {
+        return Boolean(permissionsPayload.capabilities?.hasMonitoringAccess);
+      }
+      if (GROUP_5_ANALYTICS_KEYS.has(wsKey)) {
+        return Boolean(permissionsPayload.capabilities?.hasAnalyticsAccess);
+      }
+      return can(navKey as AdminModuleKey, 'Read');
+    },
+    [permissionsPayload, can]
   );
 
   // Sync window.PermissionGuard
@@ -149,7 +234,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
               return [...prev.slice(-3), nextToast];
             });
             if (job.status === 'Completed') {
-              if (job.jobType === 'PermissionsCacheRefresh') {
+              if (job.jobType === 'PermissionsCacheRefresh' || job.jobType === 'BscComplaintAlert') {
                 refreshPermissions().catch(() => {});
               }
               setTimeout(() => {
@@ -200,11 +285,14 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         setCalendarMode,
         dict,
         permissionsPayload,
+        capabilities,
+        workspaceBadges,
         personas,
         activePersonaId,
         switchPersona,
         refreshPermissions,
         can,
+        canAccessNav,
         toasts,
         pushToast,
         dismissToast,

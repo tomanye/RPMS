@@ -1,28 +1,53 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
+  Activity,
+  AlertOctagon,
   Award,
+  BadgeCheck,
   BadgeDollarSign,
+  BarChart3,
+  BellRing,
   Briefcase,
   Building2,
+  CalendarClock,
   CalendarCog,
   CheckCircle2,
+  CheckSquare,
+  ChevronDown,
   ChevronRight,
   ClipboardCheck,
+  Compass,
+  Cpu,
+  FileArchive,
+  FileBarChart2,
   FileSpreadsheet,
   FileWarning,
+  Flag,
+  FolderKanban,
+  Gauge,
   GitFork,
   Globe,
+  Inbox,
   LayoutDashboard,
+  LineChart,
+  Map,
   MapPin,
   Menu,
+  MessageSquare,
   Network,
   PanelLeft,
+  Percent,
   RefreshCw,
+  Scale,
   ScrollText,
   Search,
   Settings,
+  ShieldAlert,
   ShieldCheck,
+  Sliders,
+  Sparkles,
   Target,
+  TrendingUp,
   UserCheck,
   UserCircle2,
   Users,
@@ -30,7 +55,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAdmin } from '../../context/AdminContext';
-import type { AdminNavKey, CalendarMode } from '../../types/admin';
+import type { AdminNavKey, CalendarMode, WorkspaceNotificationBadges } from '../../types/admin';
 import { NotificationCenter } from './NotificationCenter';
 
 interface AdminShellProps {
@@ -39,61 +64,137 @@ interface AdminShellProps {
   children: React.ReactNode;
 }
 
-interface NavGroup {
-  groupLabelEn: string;
-  groupLabelAm: string;
-  items: { key: AdminNavKey; icon: React.ComponentType<{ className?: string }> }[];
+type NavGroupId =
+  | 'Overview'
+  | 'StrategyPlanning'
+  | 'ExecutionWorkflow'
+  | 'CollaborationPeople'
+  | 'MonitoringCompliance'
+  | 'InsightsAnalytics'
+  | 'EnterpriseAdmin';
+
+interface NavMenuItem {
+  key: AdminNavKey;
+  icon: React.ComponentType<{ className?: string }>;
+  badgeKey?: keyof WorkspaceNotificationBadges;
 }
 
-const NAV_GROUPS: NavGroup[] = [
+interface NavGroupConfig {
+  id: NavGroupId;
+  icon: React.ComponentType<{ className?: string }>;
+  defaultOpen?: boolean;
+  items: NavMenuItem[];
+}
+
+export const ENTERPRISE_NAV_GROUPS: NavGroupConfig[] = [
   {
-    groupLabelEn: 'Overview',
-    groupLabelAm: 'አጠቃላይ እይታ',
+    id: 'Overview',
+    icon: LayoutDashboard,
+    defaultOpen: true,
     items: [{ key: 'Overview', icon: LayoutDashboard }],
   },
+  // GROUP 1 — STRATEGY & PLANNING (All authenticated users)
   {
-    groupLabelEn: 'BSC & Strategy',
-    groupLabelAm: 'BSC እና ስትራቴጂ',
+    id: 'StrategyPlanning',
+    icon: Target,
+    defaultOpen: true,
+    items: [
+      { key: 'MyObjectives', icon: Target },
+      { key: 'MyKpis', icon: Activity },
+      { key: 'MyInitiatives', icon: Flag },
+      { key: 'MyStrategyMap', icon: Map },
+      { key: 'MyTargetsThresholds', icon: Sliders },
+      { key: 'MyWeightings', icon: Percent },
+      { key: 'MyAlignment', icon: GitFork },
+    ],
+  },
+  // GROUP 2 — EXECUTION & WORKFLOW (All authenticated users)
+  {
+    id: 'ExecutionWorkflow',
+    icon: CheckSquare,
+    defaultOpen: true,
+    items: [
+      { key: 'MyDeliverables', icon: FolderKanban, badgeKey: 'overdueItems' },
+      { key: 'MyApprovals', icon: Inbox, badgeKey: 'pendingApprovals' },
+      { key: 'MyReviews', icon: ClipboardCheck, badgeKey: 'pendingReviews' },
+      { key: 'MyDelegations', icon: UserCheck },
+      { key: 'MyActionItems', icon: CheckSquare },
+      { key: 'MyEvidenceVault', icon: FileArchive },
+    ],
+  },
+  // GROUP 3 — COLLABORATION & PEOPLE — My Team (Team users ONLY)
+  {
+    id: 'CollaborationPeople',
+    icon: UsersRound,
+    defaultOpen: true,
+    items: [
+      { key: 'TeamObjectives', icon: Target },
+      { key: 'TeamKpis', icon: Gauge },
+      { key: 'TeamReviews', icon: ClipboardCheck, badgeKey: 'pendingReviews' },
+      { key: 'TeamWorkload', icon: Users },
+      { key: 'TeamRecognition', icon: Award },
+      { key: 'TeamDevelopment', icon: Compass },
+    ],
+  },
+  // GROUP 4 — MONITORING & COMPLIANCE (Team users & Management/Auditors ONLY)
+  {
+    id: 'MonitoringCompliance',
+    icon: ShieldCheck,
+    defaultOpen: false,
+    items: [
+      { key: 'MyTimeline', icon: CalendarClock },
+      { key: 'MyEscalations', icon: AlertOctagon, badgeKey: 'activeEscalations' },
+      { key: 'MyNotifications', icon: BellRing, badgeKey: 'unreadNotifications' },
+      { key: 'MyAuditTrail', icon: ScrollText },
+      { key: 'MyComplianceStatus', icon: BadgeCheck },
+      { key: 'MyRiskRegister', icon: ShieldAlert },
+    ],
+  },
+  // GROUP 5 — INSIGHTS & ANALYTICS (AnalyticsInsights: Read ONLY)
+  {
+    id: 'InsightsAnalytics',
+    icon: BarChart3,
+    defaultOpen: false,
+    items: [
+      { key: 'MyDashboard', icon: BarChart3 },
+      { key: 'MyPerformanceTrends', icon: TrendingUp },
+      { key: 'MyBenchmarks', icon: Scale },
+      { key: 'MyReports', icon: FileBarChart2 },
+      { key: 'MyForecasts', icon: Sparkles },
+    ],
+  },
+  // ENTERPRISE ADMINISTRATION & HRM GOVERNANCE (Preserved existing modules)
+  {
+    id: 'EnterpriseAdmin',
+    icon: Building2,
+    defaultOpen: false,
     items: [
       { key: 'BalancedScorecard', icon: Target },
-      { key: 'ResultAcceptance', icon: ClipboardCheck },
+      { key: 'StrategyMaps', icon: Map },
       { key: 'Cascading', icon: GitFork },
-    ],
-  },
-  {
-    groupLabelEn: 'HRM & Organization',
-    groupLabelAm: 'ሰው ሀብት እና መዋቅር',
-    items: [
+      { key: 'KpiTracking', icon: Activity },
+      { key: 'InitiativesRisks', icon: Flag },
+      { key: 'PlanImport', icon: FileSpreadsheet },
+      { key: 'Appraisals', icon: ClipboardCheck },
+      { key: 'ResultAcceptance', icon: CheckCircle2 },
+      { key: 'ContinuousReview', icon: Compass },
+      { key: 'Pip', icon: ShieldAlert },
+      { key: 'Feedback360', icon: Users },
+      { key: 'CandidatePromotion', icon: Award },
+      { key: 'BscEligibility', icon: ShieldCheck },
+      { key: 'AnalyticsInsights', icon: LineChart },
       { key: 'OrgStructure', icon: Building2 },
       { key: 'MiniHrm', icon: BadgeDollarSign },
-      { key: 'JobTitle', icon: Briefcase },
+      { key: 'Branch', icon: MapPin },
       { key: 'Department', icon: Network },
       { key: 'Team', icon: UsersRound },
-      { key: 'Branch', icon: MapPin },
-      { key: 'CandidatePromotion', icon: Award },
-    ],
-  },
-  {
-    groupLabelEn: 'Access & Delegations',
-    groupLabelAm: 'ፈቃዶች እና ውክልና',
-    items: [
-      { key: 'Account', icon: Users },
-      { key: 'Delegation', icon: UserCheck },
-    ],
-  },
-  {
-    groupLabelEn: 'Governance & Plans',
-    groupLabelAm: 'አስተዳደር እና ዕቅዶች',
-    items: [
+      { key: 'JobTitle', icon: Briefcase },
+      { key: 'ApprovalHub', icon: Inbox },
+      { key: 'EngagementHub', icon: MessageSquare },
       { key: 'Governance', icon: CalendarCog },
-      { key: 'BscEligibility', icon: ShieldCheck },
-      { key: 'PlanImport', icon: FileSpreadsheet },
-    ],
-  },
-  {
-    groupLabelEn: 'System & Compliance',
-    groupLabelAm: 'ስርዓት እና ኦዲት',
-    items: [
+      { key: 'Delegation', icon: UserCheck },
+      { key: 'Account', icon: Users },
+      { key: 'PlatformOps', icon: Cpu },
       { key: 'Settings', icon: Settings },
       { key: 'Audit', icon: ScrollText },
     ],
@@ -112,11 +213,12 @@ export const AdminShell: React.FC<AdminShellProps> = ({
     setCalendarMode,
     dict,
     permissionsPayload,
+    workspaceBadges,
     personas,
     activePersonaId,
     switchPersona,
     refreshPermissions,
-    can,
+    canAccessNav,
     toasts,
     dismissToast,
     signalrConnected,
@@ -128,6 +230,28 @@ export const AdminShell: React.FC<AdminShellProps> = ({
   const [refreshing, setRefreshing] = useState(false);
   const [personaPopoverOpen, setPersonaPopoverOpen] = useState(false);
 
+  const [expandedGroups, setExpandedGroups] = useState<Record<NavGroupId, boolean>>({
+    Overview: true,
+    StrategyPlanning: true,
+    ExecutionWorkflow: true,
+    CollaborationPeople: true,
+    MonitoringCompliance: false,
+    InsightsAnalytics: false,
+    EnterpriseAdmin: false,
+  });
+
+  // Auto-expand the parent group containing the active module
+  useEffect(() => {
+    const ownerGroup = ENTERPRISE_NAV_GROUPS.find((g) =>
+      g.items.some((item) => item.key === activeModule)
+    );
+    if (ownerGroup) {
+      setExpandedGroups((prev) =>
+        prev[ownerGroup.id] ? prev : { ...prev, [ownerGroup.id]: true }
+      );
+    }
+  }, [activeModule]);
+
   const handleRefreshPerms = async () => {
     setRefreshing(true);
     try {
@@ -137,19 +261,50 @@ export const AdminShell: React.FC<AdminShellProps> = ({
     }
   };
 
-  const filteredGroups = useMemo(() => {
+  // Dynamic RBAC role-based navigation + search filtering
+  const visibleGroups = useMemo(() => {
     const q = menuSearch.trim().toLowerCase();
-    if (!q) return NAV_GROUPS;
-    return NAV_GROUPS.map((g) => ({
-      ...g,
-      items: g.items.filter((item) => dict.nav[item.key].toLowerCase().includes(q)),
-    })).filter((g) => g.items.length > 0);
-  }, [menuSearch, dict]);
+
+    return ENTERPRISE_NAV_GROUPS.map((group) => {
+      const permittedItems = group.items.filter((item) => canAccessNav(item.key));
+      if (!q) {
+        return { ...group, items: permittedItems };
+      }
+      const groupTitleMatch = dict.navGroups[group.id].toLowerCase().includes(q);
+      const matchedItems = groupTitleMatch
+        ? permittedItems
+        : permittedItems.filter(
+            (item) =>
+              dict.nav[item.key].toLowerCase().includes(q) ||
+              item.key.toLowerCase().includes(q)
+          );
+      return { ...group, items: matchedItems };
+    }).filter((group) => group.items.length > 0);
+  }, [menuSearch, dict, canAccessNav]);
+
+  const totalPermittedCount = useMemo(
+    () =>
+      ENTERPRISE_NAV_GROUPS.reduce(
+        (sum, g) => sum + g.items.filter((it) => canAccessNav(it.key)).length,
+        0
+      ),
+    [canAccessNav]
+  );
+
+  const activeGroup = useMemo(
+    () =>
+      ENTERPRISE_NAV_GROUPS.find((g) => g.items.some((item) => item.key === activeModule)),
+    [activeModule]
+  );
+
+  const toggleGroup = (id: NavGroupId) => {
+    setExpandedGroups((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
 
   const renderSidebarBody = (onItemPicked?: () => void) => (
     <>
-      {/* Brand Lockup matching ERPGO two-tone style */}
-      <div className="flex h-14 items-center px-5">
+      {/* Brand Lockup */}
+      <div className="flex h-14 items-center justify-between px-5 border-b border-slate-100">
         <button
           type="button"
           onClick={() => {
@@ -161,62 +316,154 @@ export const AdminShell: React.FC<AdminShellProps> = ({
           <span className="text-slate-900">EPDMS</span>
           <span className="text-emerald-600">BSC</span>
         </button>
+        <span className="font-mono-tabular text-[11px] font-medium text-slate-400">
+          {totalPermittedCount} views
+        </span>
       </div>
 
-      {/* Sidebar Search Menu */}
-      <div className="px-3.5 pb-3">
+      {/* Sidebar Menu Search */}
+      <div className="px-3.5 pt-3 pb-2.5">
         <div className="relative">
           <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-slate-400" />
           <input
             type="text"
             value={menuSearch}
             onChange={(e) => setMenuSearch(e.target.value)}
-            placeholder="Search menu..."
-            className="w-full rounded-lg border border-slate-200 bg-slate-50/70 py-1.5 pl-8 pr-2.5 text-xs text-slate-800 placeholder:text-slate-400 focus:border-emerald-500 focus:bg-white focus:outline-none"
+            placeholder={dict.common.search}
+            aria-label="Filter navigation menu"
+            className="w-full rounded-lg border border-slate-200 bg-slate-50/70 py-1.5 pl-8 pr-7 text-xs text-slate-800 placeholder:text-slate-400 focus:border-emerald-500 focus:bg-white focus:outline-none"
           />
+          {menuSearch && (
+            <button
+              type="button"
+              onClick={() => setMenuSearch('')}
+              aria-label="Clear menu search"
+              className="absolute right-2 top-1.5 rounded p-0.5 text-slate-400 hover:text-slate-600"
+            >
+              <X className="h-3 w-3" />
+            </button>
+          )}
         </div>
       </div>
 
-      {/* Grouped Navigation */}
-      <nav className="flex-1 overflow-y-auto px-3 pb-4 space-y-4" aria-label="Administration Navigation">
-        {filteredGroups.map((group) => (
-          <div key={group.groupLabelEn}>
-            <div className="mb-1.5 px-2.5 text-[11px] font-medium text-slate-400">
-              {lang === 'am' ? group.groupLabelAm : group.groupLabelEn}
+      {/* Role-Based Collapsible Parent-Child Navigation */}
+      <nav className="flex-1 overflow-y-auto px-3 pb-4 space-y-1.5" aria-label="Enterprise Navigation">
+        {visibleGroups.map((group) => {
+          const GroupIcon = group.icon;
+          const isSearching = Boolean(menuSearch.trim());
+          const isGroupOpen = isSearching || expandedGroups[group.id];
+          const isSingleOverview = group.id === 'Overview' && group.items.length === 1;
+          const hasActiveChild = group.items.some((item) => item.key === activeModule);
+
+          if (isSingleOverview) {
+            const isActive = activeModule === 'Overview';
+            return (
+              <div key={group.id} className="pb-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    onSelectModule('Overview');
+                    onItemPicked?.();
+                  }}
+                  className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[13px] transition-colors ${
+                    isActive
+                      ? 'bg-emerald-50 font-semibold text-emerald-700'
+                      : 'font-medium text-slate-700 hover:bg-slate-50 hover:text-slate-950'
+                  }`}
+                >
+                  <LayoutDashboard
+                    className={`h-4 w-4 shrink-0 ${
+                      isActive ? 'text-emerald-600' : 'text-slate-500'
+                    }`}
+                  />
+                  <span className="truncate">{dict.nav.Overview}</span>
+                </button>
+              </div>
+            );
+          }
+
+          return (
+            <div key={group.id} className="pt-1">
+              <button
+                type="button"
+                onClick={() => toggleGroup(group.id)}
+                aria-expanded={isGroupOpen}
+                className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left transition-colors ${
+                  hasActiveChild
+                    ? 'text-slate-900'
+                    : 'text-slate-500 hover:bg-slate-50 hover:text-slate-800'
+                }`}
+              >
+                <span className="flex min-w-0 items-center gap-2">
+                  <GroupIcon
+                    className={`h-3.5 w-3.5 shrink-0 ${
+                      hasActiveChild ? 'text-emerald-600' : 'text-slate-400'
+                    }`}
+                  />
+                  <span className="truncate text-[10.5px] font-semibold uppercase tracking-wide">
+                    {dict.navGroups[group.id]}
+                  </span>
+                </span>
+                {isGroupOpen ? (
+                  <ChevronDown className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                ) : (
+                  <ChevronRight className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                )}
+              </button>
+
+              {isGroupOpen && (
+                <ul className="mt-0.5 ml-3 border-l border-slate-200/80 pl-2 space-y-0.5">
+                  {group.items.map(({ key, icon: Icon, badgeKey }) => {
+                    const isActive = activeModule === key;
+                    const badgeCount = badgeKey ? workspaceBadges[badgeKey] : 0;
+                    return (
+                      <li key={key}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onSelectModule(key);
+                            onItemPicked?.();
+                          }}
+                          className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12.5px] transition-colors ${
+                            isActive
+                              ? 'bg-emerald-50 font-semibold text-emerald-700'
+                              : 'font-normal text-slate-700 hover:bg-slate-50 hover:text-slate-950'
+                          }`}
+                        >
+                          <span className="flex min-w-0 items-center gap-2">
+                            <Icon
+                              className={`h-3.5 w-3.5 shrink-0 ${
+                                isActive ? 'text-emerald-600' : 'text-slate-400'
+                              }`}
+                            />
+                            <span className="truncate">{dict.nav[key]}</span>
+                          </span>
+                          {badgeCount > 0 && (
+                            <span
+                              className={`shrink-0 rounded px-1.5 py-0.5 font-mono-tabular text-[10px] font-semibold ${
+                                badgeKey === 'activeEscalations' || badgeKey === 'overdueItems'
+                                  ? 'bg-red-50 text-red-700'
+                                  : 'bg-amber-50 text-amber-700'
+                              }`}
+                            >
+                              {badgeCount}
+                            </span>
+                          )}
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
             </div>
-            <ul className="space-y-0.5">
-              {group.items.map(({ key, icon: Icon }) => {
-                const isActive = activeModule === key;
-                const allowed = key === 'Overview' ? true : can(key, 'Read');
-                return (
-                  <li key={key}>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onSelectModule(key);
-                        onItemPicked?.();
-                      }}
-                      className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[13px] transition-colors ${
-                        isActive
-                          ? 'bg-emerald-50 font-semibold text-emerald-700'
-                          : allowed
-                          ? 'font-normal text-slate-700 hover:bg-slate-50 hover:text-slate-950'
-                          : 'font-normal text-slate-400 hover:bg-slate-50'
-                      }`}
-                    >
-                      <Icon
-                        className={`h-4 w-4 shrink-0 ${
-                          isActive ? 'text-emerald-600' : 'text-slate-500'
-                        }`}
-                      />
-                      <span className="truncate">{dict.nav[key]}</span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
+          );
+        })}
+
+        {visibleGroups.length === 0 && (
+          <div className="px-3 py-6 text-center text-xs text-slate-400">
+            {dict.common.noData}
           </div>
-        ))}
+        )}
       </nav>
 
       {/* Active RBAC Session Switcher Footer */}
@@ -259,7 +506,7 @@ export const AdminShell: React.FC<AdminShellProps> = ({
     <div className="flex min-h-screen bg-[#F8FAFB] text-slate-900">
       {/* Desktop Sidebar */}
       {!sidebarCollapsed && (
-        <aside className="hidden w-64 shrink-0 flex-col border-r border-slate-200/80 bg-white lg:flex no-print">
+        <aside className="hidden w-68 shrink-0 flex-col border-r border-slate-200/80 bg-white lg:flex no-print">
           {renderSidebarBody()}
         </aside>
       )}
@@ -288,9 +535,9 @@ export const AdminShell: React.FC<AdminShellProps> = ({
 
       {/* Main Content Area */}
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* Top Header matching clean 3-zone ERPGO bar */}
+        {/* Top Header */}
         <header className="flex h-14 items-center justify-between gap-6 border-b border-slate-200/80 bg-white px-5 no-print">
-          {/* Zone 1: Sidebar toggle + Breadcrumb */}
+          {/* Zone 1: Sidebar toggle + Group > Module Breadcrumb */}
           <div className="flex min-w-0 items-center gap-3">
             <button
               type="button"
@@ -310,9 +557,9 @@ export const AdminShell: React.FC<AdminShellProps> = ({
             </button>
 
             <div className="flex items-center gap-1.5 text-xs text-slate-500 whitespace-nowrap truncate">
-              <span>{dict.adminSectionTitle}</span>
+              <span>{activeGroup ? dict.navGroups[activeGroup.id] : dict.adminSectionTitle}</span>
               <ChevronRight className="h-3.5 w-3.5 text-slate-400" />
-              <span className="font-medium text-slate-900">{dict.nav[activeModule]}</span>
+              <span className="font-semibold text-slate-900">{dict.nav[activeModule]}</span>
             </div>
           </div>
 
@@ -381,7 +628,9 @@ export const AdminShell: React.FC<AdminShellProps> = ({
                   @{permissionsPayload.username}
                 </div>
                 <div className="mt-2 border-t border-slate-100 pt-2 text-[11px] text-slate-600">
-                  <div>Scope: <strong className="text-emerald-700">{permissionsPayload.scopeLevel}</strong></div>
+                  <div>
+                    Scope: <strong className="text-emerald-700">{permissionsPayload.scopeLevel}</strong>
+                  </div>
                   <div>Roles: {permissionsPayload.roles.join(', ')}</div>
                 </div>
               </div>
@@ -395,7 +644,7 @@ export const AdminShell: React.FC<AdminShellProps> = ({
         </main>
       </div>
 
-      {/* SignalR / Hangfire Real-Time Notification Stack */}
+      {/* Real-Time Notification Stack */}
       {toasts.length > 0 && (
         <div
           aria-live="polite"

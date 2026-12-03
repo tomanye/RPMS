@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Building2, Edit3, MapPin, Network, Plus, Search, Users } from 'lucide-react';
+import { Award, Building2, CheckCircle2, Edit3, Layers, MapPin, Network, Plus, Search, Target, Users } from 'lucide-react';
 import { PermissionGuard, useAdmin } from '../../context/AdminContext';
 import { apiRequest } from '../../services/apiClient';
-import type { AdminModuleKey, OrgUnit } from '../../types/admin';
+import type { AdminModuleKey, BranchRegion, BranchZone, OrgUnit, StandardKpiTemplate } from '../../types/admin';
 import { DualDateInput, DualDateText } from '../common/DualDateInput';
 import { EnterpriseDataGrid, type GridColumn } from '../common/EnterpriseDataGrid';
 import { EnterprisePopup } from '../common/EnterprisePopup';
@@ -73,6 +73,33 @@ export const OrgTierDirectoryModule: React.FC<{ kind: OrgDirectoryKind }> = ({ k
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<DirectoryUnitRow | null>(null);
   const [formError, setFormError] = useState('');
+  const [branchTab, setBranchTab] = useState<'directory' | 'league' | 'regions' | 'bulk'>('directory');
+  const [branchExtras, setBranchExtras] = useState<{
+    regions: BranchRegion[];
+    zones: BranchZone[];
+    leagueTable: {
+      rank: number;
+      branchId: string;
+      code: string;
+      nameEn: string;
+      nameAm: string;
+      regionEn: string;
+      headEmployeeName: string;
+      employeeCount: number;
+      compositeScore: number;
+    }[];
+    enterpriseAverage: number;
+    kpiTemplates: StandardKpiTemplate[];
+  } | null>(null);
+  const [bulkForm, setBulkForm] = useState({
+    branchIds: [] as string[],
+    kpiTemplateId: '',
+    q1Target: 90,
+    q2Target: 92,
+    q3Target: 94,
+    q4Target: 95,
+  });
+
   const [form, setForm] = useState({
     code: '',
     nameEn: '',
@@ -98,22 +125,59 @@ export const OrgTierDirectoryModule: React.FC<{ kind: OrgDirectoryKind }> = ({ k
       setParentOptions(Array.isArray(res?.parentOptions) ? res.parentOptions : []);
       setHeadCandidates(Array.isArray(res?.headCandidates) ? res.headCandidates : []);
       if (res?.summary) setSummary(res.summary);
+      if (kind === 'branch') {
+        const extras = await apiRequest<NonNullable<typeof branchExtras>>('/api/org/branches/extras');
+        setBranchExtras(extras);
+        if (!bulkForm.kpiTemplateId && extras.kpiTemplates?.length > 0) {
+          const tpl = extras.kpiTemplates[0];
+          setBulkForm((bf) => ({
+            ...bf,
+            kpiTemplateId: tpl.id,
+            q1Target: tpl.defaultTarget,
+            q2Target: tpl.defaultTarget,
+            q3Target: tpl.defaultTarget,
+            q4Target: tpl.defaultTarget,
+          }));
+        }
+      }
     } catch (err) {
       pushToast({ title: 'Directory Load Error', message: (err as Error).message, kind: 'error' });
     } finally {
       setLoading(false);
     }
-  }, [kind, search, parentFilter, pushToast]);
+  }, [kind, search, parentFilter, pushToast, bulkForm.kpiTemplateId]);
 
   useEffect(() => {
     setPage(1);
     setParentFilter('');
     setSearch('');
+    setBranchTab('directory');
   }, [kind]);
 
   useEffect(() => {
     loadDirectory();
   }, [loadDirectory]);
+
+  const handleBulkRollout = async () => {
+    if (bulkForm.branchIds.length === 0) {
+      pushToast({ title: 'Select Branches', message: 'Choose at least one branch for target rollout.', kind: 'error' });
+      return;
+    }
+    try {
+      const res = await apiRequest<{ createdCount: number }>('/api/org/branches/bulk-targets', {
+        method: 'POST',
+        body: JSON.stringify(bulkForm),
+      });
+      await loadDirectory();
+      pushToast({
+        title: 'Bulk Branch Targets Assigned',
+        message: `Assigned KPI targets across ${res.createdCount} branch(es).`,
+        kind: 'success',
+      });
+    } catch (err) {
+      pushToast({ title: 'Bulk Assignment Failed', message: (err as Error).message, kind: 'error' });
+    }
+  };
 
   const openCreate = () => {
     setEditing(null);
@@ -354,56 +418,278 @@ export const OrgTierDirectoryModule: React.FC<{ kind: OrgDirectoryKind }> = ({ k
         </div>
       </div>
 
-      <EnterpriseDataGrid
-        rows={paged}
-        columns={columns}
-        rowKey={(u) => u.id}
-        totalCount={items.length}
-        page={page}
-        pageSize={15}
-        onPageChange={setPage}
-        onPageSizeChange={() => {}}
-        loading={loading}
-        canExport={can(moduleKey, 'Export')}
-        canPrint={can(moduleKey, 'Print')}
-        exportFilename={`${kind}_directory`}
-        toolbarExtra={
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-slate-400" />
-              <input
-                type="text"
-                value={search}
-                onChange={(e) => {
-                  setSearch(e.target.value);
-                  setPage(1);
-                }}
-                placeholder={dict.common.search}
-                className="w-52 rounded-lg border border-slate-200 bg-white py-1.5 pl-8 pr-2.5 text-xs focus:border-emerald-600 focus:outline-none"
-              />
-            </div>
-
-            {parentOptions.length > 0 && (
-              <select
-                aria-label="Filter by Parent Unit"
-                value={parentFilter}
-                onChange={(e) => {
-                  setParentFilter(e.target.value);
-                  setPage(1);
-                }}
-                className="max-w-xs rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700"
+      {kind === 'branch' && (
+        <div className="flex flex-wrap gap-2 rounded-xl border border-slate-200 bg-white p-2">
+          {[
+            { key: 'directory', label: 'Branches Directory', icon: Building2 },
+            { key: 'league', label: 'Branch League Table', icon: Award },
+            { key: 'regions', label: 'Regions & Zones', icon: Layers },
+            { key: 'bulk', label: 'Bulk Branch Target Assignment', icon: Target },
+          ].map((t) => {
+            const Icon = t.icon;
+            const active = branchTab === t.key;
+            return (
+              <button
+                key={t.key}
+                type="button"
+                onClick={() => setBranchTab(t.key as typeof branchTab)}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-medium transition-colors ${
+                  active ? 'bg-emerald-600 text-white' : 'text-slate-600 hover:bg-slate-100'
+                }`}
               >
-                <option value="">All Parent Units</option>
-                {parentOptions.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.code} — {lang === 'am' ? p.nameAm : p.nameEn}
+                <Icon className="h-3.5 w-3.5" />
+                <span>{t.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {(kind !== 'branch' || branchTab === 'directory') && (
+        <EnterpriseDataGrid
+          rows={paged}
+          columns={columns}
+          rowKey={(u) => u.id}
+          totalCount={items.length}
+          page={page}
+          pageSize={15}
+          onPageChange={setPage}
+          onPageSizeChange={() => {}}
+          loading={loading}
+          canExport={can(moduleKey, 'Export')}
+          canPrint={can(moduleKey, 'Print')}
+          exportFilename={`${kind}_directory`}
+          toolbarExtra={
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-slate-400" />
+                <input
+                  type="text"
+                  value={search}
+                  onChange={(e) => {
+                    setSearch(e.target.value);
+                    setPage(1);
+                  }}
+                  placeholder={dict.common.search}
+                  className="w-52 rounded-lg border border-slate-200 bg-white py-1.5 pl-8 pr-2.5 text-xs focus:border-emerald-600 focus:outline-none"
+                />
+              </div>
+
+              {parentOptions.length > 0 && (
+                <select
+                  aria-label="Filter by Parent Unit"
+                  value={parentFilter}
+                  onChange={(e) => {
+                    setParentFilter(e.target.value);
+                    setPage(1);
+                  }}
+                  className="max-w-xs rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700"
+                >
+                  <option value="">All Parent Units</option>
+                  {parentOptions.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.code} — {lang === 'am' ? p.nameAm : p.nameEn}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+          }
+        />
+      )}
+
+      {kind === 'branch' && branchTab === 'league' && branchExtras && (
+        <div className="rounded-xl border border-slate-200 bg-white p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+            <div>
+              <h2 className="text-sm font-bold text-slate-900">Branch Performance League Table</h2>
+              <p className="text-xs text-slate-500">
+                Ranked across 19 EPSS regional hubs · Enterprise Benchmark Mean:{' '}
+                <strong className="font-mono-tabular text-emerald-700">{branchExtras.enterpriseAverage}%</strong>
+              </p>
+            </div>
+          </div>
+          <div className="mt-3 overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead>
+                <tr className="border-b border-slate-200 text-[11px] font-semibold text-slate-500">
+                  <th className="py-2 pr-3">Rank</th>
+                  <th className="py-2 pr-3">Branch</th>
+                  <th className="py-2 pr-3">Region</th>
+                  <th className="py-2 pr-3">Branch Director</th>
+                  <th className="py-2 pr-3 text-right">Headcount</th>
+                  <th className="py-2 text-right">Composite BSC</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {branchExtras.leagueTable.map((row) => {
+                  const aboveAvg = row.compositeScore >= branchExtras.enterpriseAverage;
+                  return (
+                    <tr key={row.branchId} className="hover:bg-slate-50">
+                      <td className="py-2.5 pr-3 font-mono-tabular font-bold text-slate-900">#{row.rank}</td>
+                      <td className="py-2.5 pr-3">
+                        <span className="font-mono-tabular font-semibold text-emerald-700">{row.code}</span>{' '}
+                        <span className="font-medium text-slate-900">{lang === 'am' ? row.nameAm : row.nameEn}</span>
+                      </td>
+                      <td className="py-2.5 pr-3 text-slate-600">{row.regionEn}</td>
+                      <td className="py-2.5 pr-3 text-slate-700">{row.headEmployeeName}</td>
+                      <td className="py-2.5 pr-3 text-right font-mono-tabular text-slate-700">
+                        {row.employeeCount.toLocaleString()}
+                      </td>
+                      <td className="py-2.5 text-right font-mono-tabular font-bold">
+                        <span className={aboveAvg ? 'text-emerald-700' : 'text-amber-700'}>
+                          {row.compositeScore.toFixed(1)}%
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {kind === 'branch' && branchTab === 'regions' && branchExtras && (
+        <div className="grid gap-4 lg:grid-cols-2">
+          <div className="rounded-xl border border-slate-200 bg-white p-5">
+            <h2 className="text-sm font-bold text-slate-900">Federal Branch Regions ({branchExtras.regions.length})</h2>
+            <div className="mt-3 space-y-2.5 text-xs">
+              {branchExtras.regions.map((reg) => (
+                <div key={reg.id} className="flex items-center justify-between rounded-lg border border-slate-200 p-3">
+                  <div>
+                    <div className="font-mono-tabular font-semibold text-emerald-700">{reg.code}</div>
+                    <div className="font-bold text-slate-900">{lang === 'am' ? reg.nameAm : reg.nameEn}</div>
+                    <div className="text-slate-500">Coordinator: {reg.coordinatorName}</div>
+                  </div>
+                  <div className="font-mono-tabular text-right">
+                    <div className="text-base font-bold text-slate-900">{reg.branchCount}</div>
+                    <div className="text-[11px] text-slate-500">branches</div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+          <div className="rounded-xl border border-slate-200 bg-white p-5">
+            <h2 className="text-sm font-bold text-slate-900">Operational Zones ({branchExtras.zones.length})</h2>
+            <div className="mt-3 space-y-2.5 text-xs">
+              {branchExtras.zones.map((zn) => (
+                <div key={zn.id} className="rounded-lg border border-slate-200 p-3">
+                  <div className="flex items-center justify-between">
+                    <span className="font-mono-tabular font-semibold text-slate-700">{zn.code}</span>
+                    <span className="text-[11px] text-emerald-700">{zn.regionNameEn}</span>
+                  </div>
+                  <div className="mt-1 font-bold text-slate-900">{zn.nameEn}</div>
+                  <div className="text-slate-500">Zone Manager: {zn.zoneManagerName}</div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {kind === 'branch' && branchTab === 'bulk' && branchExtras && (
+        <div className="rounded-xl border border-slate-200 bg-white p-5 space-y-4 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
+            <div>
+              <h2 className="text-sm font-bold text-slate-900">Bulk Branch KPI Target Assignment</h2>
+              <p className="text-slate-500">
+                Assign standardized Q1–Q4 KPI targets simultaneously across multiple regional branches.
+              </p>
+            </div>
+            <PermissionGuard module="Branch" action="Update">
+              <button
+                type="button"
+                onClick={() => void handleBulkRollout()}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
+              >
+                <CheckCircle2 className="h-3.5 w-3.5" />
+                <span>Roll Out to {bulkForm.branchIds.length} Branch(es)</span>
+              </button>
+            </PermissionGuard>
+          </div>
+
+          <div className="grid gap-3 md:grid-cols-5">
+            <div className="md:col-span-1">
+              <label className="block font-medium text-slate-700">KPI Template</label>
+              <select
+                value={bulkForm.kpiTemplateId}
+                onChange={(e) => {
+                  const tpl = branchExtras.kpiTemplates.find((k) => k.id === e.target.value);
+                  setBulkForm({
+                    ...bulkForm,
+                    kpiTemplateId: e.target.value,
+                    q1Target: tpl?.defaultTarget ?? bulkForm.q1Target,
+                    q2Target: tpl?.defaultTarget ?? bulkForm.q2Target,
+                    q3Target: tpl?.defaultTarget ?? bulkForm.q3Target,
+                    q4Target: tpl?.defaultTarget ?? bulkForm.q4Target,
+                  });
+                }}
+                className="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-1.5"
+              >
+                {branchExtras.kpiTemplates.map((k) => (
+                  <option key={k.id} value={k.id}>
+                    {k.code} — {k.nameEn}
                   </option>
                 ))}
               </select>
-            )}
+            </div>
+            {(['q1Target', 'q2Target', 'q3Target', 'q4Target'] as const).map((qKey, i) => (
+              <div key={qKey}>
+                <label className="block font-medium text-slate-700">Q{i + 1} Target</label>
+                <input
+                  type="number"
+                  value={bulkForm[qKey]}
+                  onChange={(e) => setBulkForm({ ...bulkForm, [qKey]: Number(e.target.value) })}
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-1.5 tabular-nums"
+                />
+              </div>
+            ))}
           </div>
-        }
-      />
+
+          <div>
+            <div className="mb-2 flex items-center justify-between">
+              <span className="font-semibold text-slate-800">Select Target Branches ({bulkForm.branchIds.length} selected)</span>
+              <button
+                type="button"
+                onClick={() => setBulkForm((bf) => ({ ...bf, branchIds: branchExtras.leagueTable.map((b) => b.branchId) }))}
+                className="font-medium text-emerald-700 hover:underline"
+              >
+                Select All Branches
+              </button>
+            </div>
+            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+              {branchExtras.leagueTable.map((br) => {
+                const checked = bulkForm.branchIds.includes(br.branchId);
+                return (
+                  <label
+                    key={br.branchId}
+                    className={`flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 ${
+                      checked ? 'border-emerald-300 bg-emerald-50/50' : 'border-slate-200 hover:bg-slate-50'
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() =>
+                        setBulkForm((bf) => ({
+                          ...bf,
+                          branchIds: checked
+                            ? bf.branchIds.filter((id) => id !== br.branchId)
+                            : [...bf.branchIds, br.branchId],
+                        }))
+                      }
+                      className="rounded border-slate-300 text-emerald-600"
+                    />
+                    <span className="font-mono-tabular font-semibold text-emerald-700">{br.code}</span>
+                    <span className="truncate text-slate-800">{br.nameEn}</span>
+                  </label>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
 
       <EnterprisePopup
         open={modalOpen}

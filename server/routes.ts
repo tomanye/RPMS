@@ -1,27 +1,49 @@
 import express from 'express';
 import crypto from 'node:crypto';
 import type {
+  ActionItemRecord,
   AdminModuleKey,
   AdminNavKey,
+  ApiClientItem,
+  ApprovalTaskItem,
   AuditLogEntry,
   BranchQuarterlyTrendSeries,
+  BranchRegion,
+  BranchZone,
   BscComplaintTimelineEntry,
   BscConsolidationSummary,
   BscEmployeeResult,
   BscPerspective,
+  CalibrationSession,
   CascadeAlignmentLink,
+  CauseEffectLink,
+  ComplianceCheckItem,
   DashboardRoleView,
+  DeliverableItem,
+  DiscussionThread,
   EligibilityRecord,
   EligibilityStatus,
   Employee,
+  EmployeeAppraisal,
+  EpdmsMonthlyCheckIn,
+  EvidenceDocument,
   ExecutiveDashboardPayload,
+  Feedback360Cycle,
+  Feedback360Response,
+  IndividualDevelopmentPlan,
   JobTitleDefinition,
   KpiMeasurementType,
   KpiPolarity,
+  KpiTrackingSubmission,
   NotificationCenterItem,
+  NotificationPreference,
+  NotificationTemplate,
+  OneOnOneCheckIn,
   OrgTierLevel,
   OrgUnit,
+  PeerRecognition,
   PermissionAction,
+  PipPlan,
   PlanImportBatch,
   PlanImportParsedRow,
   PolicyResultCard,
@@ -29,19 +51,34 @@ import type {
   PromotionCandidate,
   PromotionNotificationEntry,
   PromotionWorkflowStage,
+  RoleDefinition,
+  SavedReportTemplate,
   ScorecardObjective,
+  StrategicInitiative,
+  StrategicRisk,
+  StrategyMap,
+  TeamWorkloadMember,
+  TenantItem,
+  TimelineEventItem,
   UserAccount,
 } from '../src/types/admin.ts';
 import { searchEthiopianPoliciesWithGrounding } from './geminiPolicyService.ts';
 import { realtimeHub } from './realtime.ts';
 import { createSeedStore, type EnterpriseDataStore } from './seedData.ts';
 import {
+  type AuthenticatedContext,
   bscAccessGuard,
   computeEffectiveAuthContext,
   getDescendantOrgIds,
   hashPasswordScrypt,
+  isAnalyticsAuthorized,
+  isEmployeeInScope,
+  isMonitoringAuthorized,
   isOrgUnitInScope,
+  isTeamAuthorized,
+  monitoringAccessGuard,
   recordAuditEntry,
+  teamAccessGuard,
 } from './security.ts';
 import { addWorkingDays, getRemainingWorkingDays } from '../src/utils/workingDays.ts';
 
@@ -70,12 +107,68 @@ export function createAdminRouter(): { router: express.Router; store: Enterprise
     next();
   });
 
+  const isRecordUnitInScope = (ctx: AuthenticatedContext, targetOrgUnitId?: string | null): boolean => {
+    if (ctx.scopeLevel === 'OrganizationWide') return true;
+    const emp = store.employees.find((e) => e.id === ctx.user.employeeId);
+    if (ctx.scopeLevel === 'Self') {
+      return Boolean(emp && (targetOrgUnitId === emp.orgUnitId || targetOrgUnitId === emp.branchId));
+    }
+    if (isOrgUnitInScope(store, ctx, targetOrgUnitId)) return true;
+    return false;
+  };
+
   // =========================================================================
   // Auth / RBAC Personas & PermissionsJson
   // =========================================================================
   router.get('/Account/Account/PermissionsJson', (req, res) => {
     const requestedUserId = req.header('x-active-user-id') || (req.query.activeUserId as string | undefined);
     const ctx = computeEffectiveAuthContext(store, requestedUserId);
+    const emp = store.employees.find((e) => e.id === ctx.user.employeeId);
+
+    const isTeamUser = isTeamAuthorized(ctx);
+    const hasMonitoringAccess = isMonitoringAuthorized(ctx);
+    const hasAnalyticsAccess = isAnalyticsAuthorized(ctx);
+    const hasAdminAccess = (
+      ['OrgStructure', 'MiniHrm', 'Branch', 'Department', 'Team', 'JobTitle', 'PlanImport', 'Governance', 'Account', 'PlatformOps', 'Settings'] as AdminModuleKey[]
+    ).some((m) => ctx.permissions[m]?.includes('Read'));
+
+    const todayGc = new Date().toISOString().slice(0, 10);
+    const pendingApprovals =
+      store.approvalTasks.filter(
+        (t) => t.status === 'Pending' && (ctx.scopeLevel === 'OrganizationWide' || t.requestedBy === ctx.user.fullNameEn || isTeamUser)
+      ).length +
+      store.delegations.filter(
+        (d) =>
+          d.status === 'PendingApproval' &&
+          (ctx.scopeLevel === 'OrganizationWide' || isRecordUnitInScope(ctx, d.orgUnitId))
+      ).length;
+
+    const overdueItems =
+      store.deliverables.filter(
+        (d) =>
+          (d.status === 'Overdue' || (d.dueDateGc < todayGc && d.status !== 'Approved')) &&
+          isEmployeeInScope(store, ctx, d.ownerEmployeeId, d.orgUnitId)
+      ).length +
+      store.actionItems.filter(
+        (a) =>
+          (a.status === 'Overdue' || (a.dueDateGc < todayGc && a.status !== 'Completed')) &&
+          isEmployeeInScope(store, ctx, a.ownerEmployeeId, a.orgUnitId)
+      ).length;
+
+    const activeEscalations = store.bscEmployeeResults.filter(
+      (r) =>
+        (r.complaintStage === 'Escalated' || r.complaintStage === 'WithSupervisor') &&
+        (ctx.scopeLevel === 'OrganizationWide' ||
+          r.employeeId === ctx.user.employeeId ||
+          r.supervisorId === ctx.user.employeeId ||
+          r.higherSupervisorId === ctx.user.employeeId ||
+          isRecordUnitInScope(ctx, r.orgUnitId))
+    ).length;
+
+    const pendingReviews = store.bscEmployeeResults.filter(
+      (r) => r.status === 'Pending' && (r.employeeId === ctx.user.employeeId || (isTeamUser && isRecordUnitInScope(ctx, r.orgUnitId)))
+    ).length;
+
     res.json({
       userId: ctx.user.id,
       username: ctx.user.username,
@@ -86,12 +179,33 @@ export function createAdminRouter(): { router: express.Router; store: Enterprise
       scopedOrgUnitIds: ctx.scopedOrgUnitIds,
       permissions: ctx.permissions,
       activeDelegations: ctx.activeDelegations,
+      capabilities: {
+        isTeamUser,
+        hasMonitoringAccess,
+        hasAnalyticsAccess,
+        hasAdminAccess,
+        canApproveWorkflows: (ctx.permissions.ApprovalHub?.includes('Approve') ?? false) || isTeamUser,
+        canDelegate: ctx.permissions.Delegation?.includes('Create') ?? false,
+        employeeId: ctx.user.employeeId,
+        branchId: emp?.branchId || 'ORG-BR-01',
+        branchNameEn: emp?.branchNameEn || ctx.user.branchNameEn,
+        orgUnitId: emp?.orgUnitId || ctx.scopedOrgUnitIds[0] || 'ORG-GD',
+        orgUnitNameEn: emp?.orgUnitNameEn || ctx.user.scopedOrgUnitNames[0] || 'Office of the General Director',
+      },
+      workspaceBadges: {
+        pendingApprovals,
+        overdueItems,
+        activeEscalations,
+        unreadNotifications: Math.max(0, activeEscalations + (ctx.permissions.CandidatePromotion?.includes('Approve') ? store.promotionNotifications.filter((n) => !n.acknowledged).length : 0)),
+        pendingReviews,
+      },
       refreshedAtGc: new Date().toISOString(),
     });
   });
 
   router.get('/api/auth/personas', (_req, res) => {
-    const sampleIndices = [0, 1, 2, 3, 14, 96];
+    // General Director, HR Admin, Deputy GD, Directorate Director, Dept Head, Team Leader, Branch Directors (BR-01, BR-02), Junior Officer, Team Specialist (No Analytics), Delegated Officer, Compliance Auditor
+    const sampleIndices = [0, 1, 22, 23, 24, 25, 2, 3, 26, 27, 14, 96];
     const personas = sampleIndices
       .map((idx) => store.users[idx])
       .filter(Boolean)
@@ -1566,14 +1680,34 @@ export function createAdminRouter(): { router: express.Router; store: Enterprise
   }
 
   router.get('/api/bsc/scorecards', bscAccessGuard(store, 'BalancedScorecard', 'Read'), (req, res) => {
+    const ctx = computeEffectiveAuthContext(store, req.header('x-active-user-id'));
     const periodId = String(req.query.periodId || store.periods[0].id);
     const orgUnitId = String(req.query.orgUnitId || '').trim();
     const perspective = String(req.query.perspective || '').trim();
+    const scopeMode = String(req.query.scopeMode || '').trim();
 
+    if (orgUnitId && ctx.scopeLevel !== 'OrganizationWide' && !isRecordUnitInScope(ctx, orgUnitId)) {
+      res.status(403).json({
+        error: 'Forbidden',
+        message: `Organizational unit ${orgUnitId} is outside active user scope (${ctx.scopeLevel}).`,
+      });
+      return;
+    }
+
+    const emp = store.employees.find((e) => e.id === ctx.user.employeeId);
     const scoped = store.scorecardObjectives.filter((o) => {
       if (o.periodId !== periodId) return false;
       if (orgUnitId && o.orgUnitId !== orgUnitId) return false;
       if (perspective && o.perspective !== perspective) return false;
+      if (!isRecordUnitInScope(ctx, o.orgUnitId)) return false;
+      if (scopeMode === 'personal' && emp) {
+        const isPersonalMatch =
+          o.orgUnitId === emp.orgUnitId ||
+          o.ownerNameEn === emp.fullNameEn ||
+          (ctx.scopeLevel === 'OrganizationWide' && o.orgUnitId === 'ORG-GD') ||
+          o.orgUnitId === emp.branchId;
+        if (!isPersonalMatch) return false;
+      }
       return true;
     });
 
@@ -1608,7 +1742,7 @@ export function createAdminRouter(): { router: express.Router; store: Enterprise
           )
         : 0;
 
-    const periodObjectives = store.scorecardObjectives.filter((o) => o.periodId === periodId);
+    const periodObjectives = store.scorecardObjectives.filter((o) => o.periodId === periodId && isRecordUnitInScope(ctx, o.orgUnitId));
     const calcQScore = (items: ScorecardObjective[], q: 1 | 2 | 3 | 4): number => {
       const valid: { score: number; weight: number }[] = [];
       for (const o of items) {
@@ -1626,7 +1760,7 @@ export function createAdminRouter(): { router: express.Router; store: Enterprise
     };
 
     const branchQuarterlyTrends: BranchQuarterlyTrendSeries[] = store.orgUnits
-      .filter((u) => u.isBranch && u.active)
+      .filter((u) => u.isBranch && u.active && isRecordUnitInScope(ctx, u.id))
       .map((branch) => {
         const bObjs = periodObjectives.filter(
           (o) => o.orgUnitId === branch.id && (!perspective || o.perspective === perspective)
@@ -1665,7 +1799,7 @@ export function createAdminRouter(): { router: express.Router; store: Enterprise
       perspectiveBreakdown,
       overallScore,
       periods: store.periods,
-      orgUnits: store.orgUnits,
+      orgUnits: store.orgUnits.filter((u) => isRecordUnitInScope(ctx, u.id)),
       branchQuarterlyTrends,
     });
   });
@@ -1788,31 +1922,38 @@ export function createAdminRouter(): { router: express.Router; store: Enterprise
   // Cascading Module (Cascading)
   // =========================================================================
   router.get('/api/bsc/cascading', bscAccessGuard(store, 'Cascading', 'Read'), (req, res) => {
+    const ctx = computeEffectiveAuthContext(store, req.header('x-active-user-id'));
     const periodId = String(req.query.periodId || store.periods[0].id);
     const perspective = String(req.query.perspective || '').trim();
 
     const links = store.cascadeLinks.filter((l) => {
       if (l.periodId !== periodId) return false;
       if (perspective && l.perspective !== perspective) return false;
+      if (ctx.scopeLevel !== 'OrganizationWide') {
+        return isRecordUnitInScope(ctx, l.childOrgUnitId) || isRecordUnitInScope(ctx, l.parentOrgUnitId);
+      }
       return true;
     });
 
-    const parentObjectives = store.scorecardObjectives.filter((o) => o.periodId === periodId);
+    const parentObjectives = store.scorecardObjectives.filter(
+      (o) => o.periodId === periodId && (ctx.scopeLevel === 'OrganizationWide' || isRecordUnitInScope(ctx, o.orgUnitId) || o.orgUnitId === 'ORG-GD')
+    );
+    const scopedOrgUnits = store.orgUnits.filter((u) => isRecordUnitInScope(ctx, u.id));
     const alignedChildIds = new Set(links.map((l) => l.childOrgUnitId));
-    const branches = store.orgUnits.filter((u) => u.isBranch);
+    const branches = scopedOrgUnits.filter((u) => u.isBranch);
     const alignedBranchesCount = branches.filter((b) => alignedChildIds.has(b.id)).length;
 
     res.json({
       links,
       parentObjectives,
-      orgUnits: store.orgUnits,
+      orgUnits: scopedOrgUnits,
       coverageStats: {
         totalLinks: links.length,
-        totalOrgUnits: store.orgUnits.length,
+        totalOrgUnits: Math.max(1, scopedOrgUnits.length),
         alignedUnitsCount: alignedChildIds.size,
         alignedBranchesCount,
         totalBranches: branches.length,
-        coveragePercent: Number(((alignedChildIds.size / Math.max(1, store.orgUnits.length)) * 100).toFixed(1)),
+        coveragePercent: Number(((alignedChildIds.size / Math.max(1, scopedOrgUnits.length)) * 100).toFixed(1)),
       },
     });
   });
@@ -2220,6 +2361,10 @@ export function createAdminRouter(): { router: express.Router; store: Enterprise
     const search = String(req.query.search || '').trim().toLowerCase();
 
     const candidates = store.promotionCandidates.filter((c) => {
+      const emp = store.employees.find((e) => e.id === c.employeeId);
+      if (allowedOrgSet && (!emp || (!allowedOrgSet.has(emp.orgUnitId) && !allowedOrgSet.has(emp.branchId)))) {
+        if (c.employeeId !== ctx.user.employeeId) return false;
+      }
       if (status && c.status !== status) return false;
       if (search) {
         const hay = `${c.employeeCode} ${c.fullNameEn} ${c.fullNameAm} ${c.branchNameEn} ${c.proposedJobTitleEn}`.toLowerCase();
@@ -2562,6 +2707,9 @@ export function createAdminRouter(): { router: express.Router; store: Enterprise
   // Module 7: Immutable Compliance Audit Log (Audit)
   // =========================================================================
   function filterAuditLogs(req: express.Request): AuditLogEntry[] {
+    const ctx = computeEffectiveAuthContext(store, req.header('x-active-user-id'));
+    const isFullAuditScope = ctx.scopeLevel === 'OrganizationWide' || ctx.user.roles.includes('ComplianceAuditor');
+
     const search = String(req.query.search || '').trim().toLowerCase();
     const userId = String(req.query.userId || '').trim().toLowerCase();
     const orgUnitId = String(req.query.orgUnitId || '').trim();
@@ -2573,6 +2721,9 @@ export function createAdminRouter(): { router: express.Router; store: Enterprise
     const endDateGc = String(req.query.endDateGc || '').trim();
 
     return store.auditLogs.filter((a) => {
+      if (!isFullAuditScope && a.userId !== ctx.user.id && !isOrgUnitInScope(store, ctx, a.orgUnitId)) {
+        return false;
+      }
       if (userId && !a.username.toLowerCase().includes(userId) && a.userId.toLowerCase() !== userId) return false;
       if (orgUnitId && a.orgUnitId !== orgUnitId) return false;
       if (entityType && a.entityType !== entityType) return false;
@@ -2753,6 +2904,15 @@ export function createAdminRouter(): { router: express.Router; store: Enterprise
     const startDate = String(req.query.startDate || '').trim();
     const endDate = String(req.query.endDate || '').trim();
 
+    if (branchFilter && ctx.scopeLevel !== 'OrganizationWide' && !isRecordUnitInScope(ctx, branchFilter)) {
+      res.status(403).json({ error: 'Forbidden', message: `Branch ${branchFilter} is outside active user scope (${ctx.scopeLevel}).` });
+      return;
+    }
+    if (orgUnitFilter && ctx.scopeLevel !== 'OrganizationWide' && !isRecordUnitInScope(ctx, orgUnitFilter)) {
+      res.status(403).json({ error: 'Forbidden', message: `Organizational unit ${orgUnitFilter} is outside active user scope (${ctx.scopeLevel}).` });
+      return;
+    }
+
     // Determine role view from effective auth context
     let roleView: DashboardRoleView = 'Employee';
     if (ctx.scopeLevel === 'OrganizationWide') {
@@ -2780,11 +2940,11 @@ export function createAdminRouter(): { router: express.Router; store: Enterprise
 
     const scopedEmployees = store.employees.filter((e) => {
       if (ctx.scopeLevel === 'Self' && e.id !== ctx.user.employeeId) return false;
-      if (allowedOrgSet && ctx.scopeLevel !== 'Self' && !allowedOrgSet.has(e.orgUnitId) && !allowedOrgSet.has(e.branchId)) {
+      if (allowedOrgSet && ctx.scopeLevel !== 'Self' && !allowedOrgSet.has(e.orgUnitId)) {
         return false;
       }
-      if (branchFilter && e.branchId !== branchFilter) return false;
-      if (filterSubtreeSet && !filterSubtreeSet.has(e.orgUnitId) && !filterSubtreeSet.has(e.branchId)) return false;
+      if (branchFilter && e.branchId !== branchFilter && e.orgUnitId !== branchFilter) return false;
+      if (filterSubtreeSet && !filterSubtreeSet.has(e.orgUnitId)) return false;
       return true;
     });
 
@@ -3105,6 +3265,126 @@ export function createAdminRouter(): { router: express.Router; store: Enterprise
       }
     }
 
+    // Real calculated BSC Workspace Metrics (Strategy, Execution, Compliance, Trends)
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const activeUserEmp = store.employees.find((e) => e.id === ctx.user.employeeId);
+    const scopedObjectives = store.scorecardObjectives.filter((o) => {
+      if (o.periodId !== periodId) return false;
+      if (ctx.scopeLevel === 'Self' && activeUserEmp) {
+        return o.orgUnitId === activeUserEmp.orgUnitId || o.ownerNameEn === activeUserEmp.fullNameEn;
+      }
+      return isRecordUnitInScope(ctx, o.orgUnitId);
+    });
+    const weightedObjs = scopedObjectives.filter((o) => o.scorePercent > 0);
+    const objWeightSum = weightedObjs.reduce((s, o) => s + o.weightPercent, 0);
+    const overallObjectiveAchievement =
+      objWeightSum > 0
+        ? Number((weightedObjs.reduce((s, o) => s + o.scorePercent * o.weightPercent, 0) / objWeightSum).toFixed(1))
+        : scopedObjectives.length > 0
+        ? Number((scopedObjectives.reduce((s, o) => s + o.scorePercent, 0) / scopedObjectives.length).toFixed(1))
+        : 0;
+
+    const scopedSubmissions = store.kpiTrackingSubmissions.filter(
+      (s) => ctx.scopeLevel === 'OrganizationWide' || isRecordUnitInScope(ctx, s.orgUnitId)
+    );
+    const kpiAchievementPercent =
+      scopedSubmissions.length > 0
+        ? Number((scopedSubmissions.reduce((s, k) => s + k.achievementPercent, 0) / scopedSubmissions.length).toFixed(1))
+        : overallObjectiveAchievement;
+
+    const activeInitiatives = store.initiatives.filter(
+      (i) => i.approvalStatus !== 'Rejected' && (ctx.scopeLevel === 'OrganizationWide' || isRecordUnitInScope(ctx, i.orgUnitId))
+    ).length;
+
+    const scopedDeliverables = store.deliverables.filter((d) =>
+      isEmployeeInScope(store, ctx, d.ownerEmployeeId, d.orgUnitId)
+    );
+    const pendingDeliverables = scopedDeliverables.filter(
+      (d) => d.status === 'Planned' || d.status === 'InProgress' || d.status === 'Submitted' || d.status === 'Overdue'
+    ).length;
+
+    const scopedActionItems = store.actionItems.filter((a) =>
+      isEmployeeInScope(store, ctx, a.ownerEmployeeId, a.orgUnitId)
+    );
+    const overdueActionItems =
+      scopedActionItems.filter((a) => a.status === 'Overdue' || (a.dueDateGc < todayIso && a.status !== 'Completed')).length +
+      scopedDeliverables.filter((d) => d.status === 'Overdue' || (d.dueDateGc < todayIso && d.status !== 'Approved')).length;
+
+    const upcomingReviews = store.bscEmployeeResults.filter(
+      (r) =>
+        (r.status === 'Pending' || r.complaintStage === 'WithSupervisor' || r.complaintStage === 'Escalated') &&
+        (ctx.scopeLevel === 'OrganizationWide' ||
+          r.employeeId === ctx.user.employeeId ||
+          r.supervisorId === ctx.user.employeeId ||
+          isRecordUnitInScope(ctx, r.orgUnitId))
+    ).length;
+
+    const alignedCount = scopedObjectives.filter(
+      (o) => o.parentObjectiveId !== null || o.status === 'Aligned' || o.status === 'Approved'
+    ).length;
+    const alignmentStatusPercent =
+      scopedObjectives.length > 0 ? Number(((alignedCount / scopedObjectives.length) * 100).toFixed(1)) : 100;
+
+    const qAvg = (qKey: 'q1' | 'q2' | 'q3' | 'q4') => {
+      const targetKey = `${qKey}Target` as keyof ScorecardObjective;
+      const actualKey = `${qKey}Actual` as keyof ScorecardObjective;
+      const vals = scopedObjectives
+        .map((o) => {
+          const t = Number(o[targetKey] || 0);
+          const a = Number(o[actualKey] || 0);
+          if (t <= 0 || a <= 0) return null;
+          const r = o.polarity === 'Negative' || o.polarity === 'Inverse' ? (t / a) * 100 : (a / t) * 100;
+          return Math.min(120, Math.max(0, r));
+        })
+        .filter((v): v is number => v !== null);
+      if (vals.length === 0) return overallObjectiveAchievement;
+      return Number((vals.reduce((s, v) => s + v, 0) / vals.length).toFixed(1));
+    };
+
+    const canSeeTeamSummary = isTeamAuthorized(ctx);
+    const teamMembers = canSeeTeamSummary
+      ? scopedEmployees.filter((e) => e.id !== ctx.user.employeeId || ctx.scopeLevel === 'OrganizationWide')
+      : [];
+
+    const userUnitName =
+      activeUserEmp?.orgUnitNameEn ||
+      ctx.user.scopedOrgUnitNames[0] ||
+      'Reporting Unit';
+
+    payload.bscWorkspaceMetrics = {
+      totalAssignedObjectives: scopedObjectives.length,
+      overallObjectiveAchievement,
+      kpiAchievementPercent,
+      activeInitiatives,
+      pendingDeliverables,
+      overdueActionItems,
+      pendingApprovals: totalPendingApprovals,
+      upcomingReviews,
+      alignmentStatusPercent,
+      performanceTrendSeries: [
+        { quarter: 'Q1', actualScore: qAvg('q1'), targetScore: 88 },
+        { quarter: 'Q2', actualScore: qAvg('q2'), targetScore: 90 },
+        { quarter: 'Q3', actualScore: qAvg('q3') || qAvg('q2'), targetScore: 92 },
+        { quarter: 'Q4', actualScore: qAvg('q4') || overallObjectiveAchievement, targetScore: 95 },
+      ],
+      ...(canSeeTeamSummary
+        ? {
+            teamPerformanceSummary: {
+              teamNameEn: userUnitName,
+              memberCount: teamMembers.length,
+              avgAppraisalScore:
+                teamMembers.length > 0
+                  ? Number((teamMembers.reduce((s, m) => s + m.latestAppraisalScore, 0) / teamMembers.length).toFixed(1))
+                  : overallObjectiveAchievement,
+              avgObjectiveAchievement: overallObjectiveAchievement,
+              onTrackCount: teamMembers.filter((m) => m.latestAppraisalScore >= 85).length,
+              atRiskCount: teamMembers.filter((m) => m.latestAppraisalScore < 75).length,
+              pendingTeamApprovals: totalPendingApprovals,
+            },
+          }
+        : {}),
+    };
+
     res.json(payload);
   });
 
@@ -3316,18 +3596,28 @@ export function createAdminRouter(): { router: express.Router; store: Enterprise
       req.header('x-active-user-id') || (req.query.activeUserId as string | undefined)
     );
     const activeEmployeeId = authCtx.user.employeeId;
-    const activeRoles = authCtx.user.roles;
-    const isAdminOrHr = activeRoles.includes('EnterpriseAdmin') || activeRoles.includes('HrGovernanceAdmin');
-    const isSupervisorRole =
-      isAdminOrHr || activeRoles.includes('BranchDirector') || activeRoles.includes('DepartmentSupervisor');
-    const isHigherSupervisorRole = isAdminOrHr || activeRoles.includes('BranchDirector');
+    const isAdminOrHr =
+      authCtx.user.roles.includes('EnterpriseAdmin') || authCtx.user.roles.includes('HrGovernanceAdmin');
+    const isSupervisorRole = isTeamAuthorized(authCtx);
+    const isHigherSupervisorRole =
+      isAdminOrHr ||
+      authCtx.scopeLevel === 'OrganizationWide' ||
+      authCtx.scopeLevel === 'MultiBranch' ||
+      authCtx.scopeLevel === 'Directorate' ||
+      authCtx.scopeLevel === 'Branch';
 
     const scopedResults = store.bscEmployeeResults.filter((item) => {
-      if (isAdminOrHr) return true;
-      if (activeEmployeeId && (item.employeeId === activeEmployeeId || item.supervisorId === activeEmployeeId || item.higherSupervisorId === activeEmployeeId)) {
+      if (isAdminOrHr || authCtx.scopeLevel === 'OrganizationWide') return true;
+      if (
+        activeEmployeeId &&
+        (item.employeeId === activeEmployeeId ||
+          item.supervisorId === activeEmployeeId ||
+          item.higherSupervisorId === activeEmployeeId)
+      ) {
         return true;
       }
-      return isOrgUnitInScope(store, authCtx, item.orgUnitId) || isOrgUnitInScope(store, authCtx, item.branchId);
+      if (authCtx.scopeLevel === 'Self') return false;
+      return isRecordUnitInScope(authCtx, item.orgUnitId);
     });
 
     const myResult =
@@ -3378,12 +3668,16 @@ export function createAdminRouter(): { router: express.Router; store: Enterprise
       res.status(404).json({ error: 'BSC result record not found.' });
       return;
     }
+    const authCtx = computeEffectiveAuthContext(store, req.header('x-active-user-id'));
+    if (!isEmployeeInScope(store, authCtx, item.employeeId, item.orgUnitId)) {
+      res.status(403).json({ error: 'Forbidden: cannot accept BSC result outside authorized scope.' });
+      return;
+    }
     if (item.status !== 'Pending') {
       res.status(400).json({ error: `Result cannot be accepted from status "${item.status}".` });
       return;
     }
 
-    const authCtx = computeEffectiveAuthContext(store, req.header('x-active-user-id'));
     const nowIso = new Date().toISOString();
     const prev = { status: item.status, automaticallyAccepted: item.automaticallyAccepted };
 
@@ -3421,6 +3715,11 @@ export function createAdminRouter(): { router: express.Router; store: Enterprise
     const item = store.bscEmployeeResults.find((r) => r.id === req.params.id);
     if (!item) {
       res.status(404).json({ error: 'BSC result record not found.' });
+      return;
+    }
+    const authCtx = computeEffectiveAuthContext(store, req.header('x-active-user-id'));
+    if (!isEmployeeInScope(store, authCtx, item.employeeId, item.orgUnitId)) {
+      res.status(403).json({ error: 'Forbidden: cannot reject BSC result outside authorized scope.' });
       return;
     }
     if (item.status !== 'Pending') {
@@ -4309,6 +4608,1704 @@ export function createAdminRouter(): { router: express.Router; store: Enterprise
       for (const n of store.promotionNotifications) n.acknowledged = true;
     }
     res.json({ ok: true });
+  });
+
+  // =========================================================================
+  // Account Role CRUD & Password Reset Enhancements
+  // =========================================================================
+  router.post('/api/admin/roles', bscAccessGuard(store, 'Account', 'Create'), (req, res) => {
+    const body = req.body as Partial<RoleDefinition>;
+    if (!body.name?.trim()) {
+      res.status(400).json({ error: 'Role name is required.' });
+      return;
+    }
+    if (store.roles.some((r) => r.name.toLowerCase() === body.name!.trim().toLowerCase())) {
+      res.status(409).json({ error: `Role ${body.name} already exists.` });
+      return;
+    }
+    const emptyPerms = {} as RoleDefinition['permissions'];
+    const newRole: RoleDefinition = {
+      id: `role-${Date.now()}`,
+      name: body.name.trim(),
+      descriptionEn: body.descriptionEn?.trim() || 'Custom enterprise RBAC role',
+      descriptionAm: body.descriptionAm?.trim() || body.descriptionEn?.trim() || 'ብጁ ሚና',
+      isSystem: false,
+      permissions: body.permissions || { ...emptyPerms, BalancedScorecard: ['Read'], OrgStructure: ['Read'] },
+    };
+    store.roles.push(newRole);
+    recordAuditEntry(store, req, {
+      actionType: 'Create',
+      entityType: 'RoleDefinition',
+      recordId: newRole.name,
+      previousValues: null,
+      updatedValues: { name: newRole.name },
+      summary: `Created custom RBAC role ${newRole.name}`,
+    });
+    res.status(201).json(newRole);
+  });
+
+  router.delete('/api/admin/roles/:id', bscAccessGuard(store, 'Account', 'Delete'), (req, res) => {
+    const idx = store.roles.findIndex((r) => r.id === req.params.id);
+    if (idx === -1) {
+      res.status(404).json({ error: 'Role not found' });
+      return;
+    }
+    if (store.roles[idx].isSystem) {
+      res.status(400).json({ error: 'Built-in system roles cannot be deleted.' });
+      return;
+    }
+    const [removed] = store.roles.splice(idx, 1);
+    recordAuditEntry(store, req, {
+      actionType: 'Delete',
+      entityType: 'RoleDefinition',
+      recordId: removed.name,
+      previousValues: { name: removed.name },
+      updatedValues: null,
+      summary: `Deleted custom RBAC role ${removed.name}`,
+    });
+    res.json({ ok: true });
+  });
+
+  router.post('/api/admin/users/:id/reset-password', bscAccessGuard(store, 'Account', 'Update'), (req, res) => {
+    const user = store.users.find((u) => u.id === req.params.id);
+    if (!user) {
+      res.status(404).json({ error: 'User not found' });
+      return;
+    }
+    const tempPassword = `Epss#${crypto.randomInt(100000, 999999)}`;
+    user.passwordHash = hashPasswordScrypt(tempPassword);
+    recordAuditEntry(store, req, {
+      actionType: 'Update',
+      entityType: 'UserPasswordReset',
+      recordId: user.username,
+      previousValues: null,
+      updatedValues: { resetAtGc: new Date().toISOString() },
+      summary: `Issued scrypt password reset for user @${user.username}`,
+    });
+    res.json({ username: user.username, tempPassword });
+  });
+
+  // =========================================================================
+  // Strategy Maps & Cause-Effect Designer (StrategyMaps)
+  // =========================================================================
+  router.get('/api/bsc/strategy-maps', bscAccessGuard(store, 'StrategyMaps', 'Read'), (req, res) => {
+    const ctx = computeEffectiveAuthContext(store, req.header('x-active-user-id'));
+    const scopedMaps = store.strategyMaps.filter(
+      (m) => ctx.scopeLevel === 'OrganizationWide' || isRecordUnitInScope(ctx, m.orgUnitId) || m.orgUnitId === 'ORG-GD'
+    );
+    const scopedObjectives = store.scorecardObjectives.filter(
+      (o) => ctx.scopeLevel === 'OrganizationWide' || isRecordUnitInScope(ctx, o.orgUnitId) || o.orgUnitId === 'ORG-GD'
+    );
+    res.json({
+      maps: scopedMaps,
+      causeLinks: store.causeEffectLinks,
+      objectives: scopedObjectives,
+      orgUnits: store.orgUnits.filter((u) => isRecordUnitInScope(ctx, u.id)),
+      periods: store.periods,
+    });
+  });
+
+  router.post('/api/bsc/strategy-maps', bscAccessGuard(store, 'StrategyMaps', 'Create'), (req, res) => {
+    const body = req.body as Partial<StrategyMap>;
+    if (!body.code?.trim() || !body.titleEn?.trim() || !body.orgUnitId) {
+      res.status(400).json({ error: 'Code, title, and organizational unit are required.' });
+      return;
+    }
+    const unit = store.orgUnits.find((u) => u.id === body.orgUnitId);
+    if (!unit) {
+      res.status(400).json({ error: 'Invalid organizational unit.' });
+      return;
+    }
+    const w = body.perspectiveWeights || { Financial: 20, Customer: 30, InternalProcess: 35, LearningGrowth: 15 };
+    const total = w.Financial + w.Customer + w.InternalProcess + w.LearningGrowth;
+    if (Math.abs(total - 100) > 0.01) {
+      res.status(400).json({ error: `Perspective weights must sum to 100% (currently ${total}%).` });
+      return;
+    }
+    const map: StrategyMap = {
+      id: `SM-${Date.now()}`,
+      code: body.code.trim().toUpperCase(),
+      titleEn: body.titleEn.trim(),
+      titleAm: body.titleAm?.trim() || body.titleEn.trim(),
+      periodId: body.periodId || store.periods[0].id,
+      orgUnitId: unit.id,
+      orgUnitNameEn: unit.nameEn,
+      descriptionEn: body.descriptionEn?.trim() || 'Balanced Scorecard strategy map.',
+      status: 'Active',
+      perspectiveWeights: w,
+      updatedAtGc: new Date().toISOString(),
+    };
+    store.strategyMaps.unshift(map);
+    recordAuditEntry(store, req, {
+      actionType: 'Create',
+      entityType: 'StrategyMap',
+      recordId: map.code,
+      orgUnitId: unit.id,
+      orgUnitName: unit.nameEn,
+      previousValues: null,
+      updatedValues: { titleEn: map.titleEn, perspectiveWeights: map.perspectiveWeights },
+      summary: `Created strategy map ${map.code} for ${unit.nameEn}`,
+    });
+    res.status(201).json(map);
+  });
+
+  router.post('/api/bsc/strategy-maps/cause-links', bscAccessGuard(store, 'StrategyMaps', 'Update'), (req, res) => {
+    const body = req.body as Partial<CauseEffectLink>;
+    const src = store.scorecardObjectives.find((o) => o.id === body.sourceObjectiveId);
+    const tgt = store.scorecardObjectives.find((o) => o.id === body.targetObjectiveId);
+    if (!src || !tgt || !body.strategyMapId) {
+      res.status(400).json({ error: 'Strategy map, source objective, and target objective are required.' });
+      return;
+    }
+    const link: CauseEffectLink = {
+      id: `CE-${Date.now()}`,
+      strategyMapId: body.strategyMapId,
+      sourceObjectiveId: src.id,
+      sourceObjectiveCode: src.code,
+      sourcePerspective: src.perspective,
+      targetObjectiveId: tgt.id,
+      targetObjectiveCode: tgt.code,
+      targetPerspective: tgt.perspective,
+      hypothesisEn: body.hypothesisEn?.trim() || `${src.code} drives achievement of ${tgt.code}`,
+    };
+    store.causeEffectLinks.unshift(link);
+    recordAuditEntry(store, req, {
+      actionType: 'Create',
+      entityType: 'CauseEffectLink',
+      recordId: link.id,
+      previousValues: null,
+      updatedValues: { source: src.code, target: tgt.code },
+      summary: `Linked cause-and-effect hypothesis ${src.code} -> ${tgt.code}`,
+    });
+    res.status(201).json(link);
+  });
+
+  // =========================================================================
+  // KPI Catalog, Formula Preview & Quarterly Tracking (KpiTracking)
+  // =========================================================================
+  router.get('/api/bsc/kpi-tracking', bscAccessGuard(store, 'KpiTracking', 'Read'), (req, res) => {
+    const ctx = computeEffectiveAuthContext(store, req.header('x-active-user-id'));
+    const requestedUnitId = String(req.query.orgUnitId || '').trim();
+    if (requestedUnitId && ctx.scopeLevel !== 'OrganizationWide' && !isRecordUnitInScope(ctx, requestedUnitId)) {
+      res.status(403).json({ error: `Organizational unit ${requestedUnitId} is outside active user scope (${ctx.scopeLevel}).` });
+      return;
+    }
+    const scopedObjectives = store.scorecardObjectives.filter(
+      (o) => (!requestedUnitId || o.orgUnitId === requestedUnitId) && isRecordUnitInScope(ctx, o.orgUnitId)
+    );
+    const scopedSubmissions = store.kpiTrackingSubmissions.filter(
+      (s) => (!requestedUnitId || s.orgUnitId === requestedUnitId) && isRecordUnitInScope(ctx, s.orgUnitId)
+    );
+    res.json({
+      objectives: scopedObjectives,
+      submissions: scopedSubmissions,
+      orgUnits: store.orgUnits.filter((u) => isRecordUnitInScope(ctx, u.id)),
+      kpiTemplates: store.kpiTemplates,
+    });
+  });
+
+  router.post('/api/bsc/kpi-tracking/submit', bscAccessGuard(store, 'KpiTracking', 'Create'), (req, res) => {
+    const { objectiveId, quarter, actualValue, evidenceFileName } = req.body as {
+      objectiveId?: string;
+      quarter?: 'Q1' | 'Q2' | 'Q3' | 'Q4';
+      actualValue?: number;
+      evidenceFileName?: string;
+    };
+    const obj = store.scorecardObjectives.find((o) => o.id === objectiveId);
+    if (!obj || !quarter || actualValue === undefined || Number.isNaN(Number(actualValue))) {
+      res.status(400).json({ error: 'Objective, quarter, and numeric actual value are required.' });
+      return;
+    }
+    const ctxSubmit = computeEffectiveAuthContext(store, req.header('x-active-user-id'));
+    if (!isRecordUnitInScope(ctxSubmit, obj.orgUnitId)) {
+      res.status(403).json({ error: 'Forbidden: cannot submit KPI actuals outside authorized scope.' });
+      return;
+    }
+    const val = Number(actualValue);
+    const target = Number(obj[`${quarter.toLowerCase()}Target` as keyof ScorecardObjective] || obj.q1Target || 100);
+    const ratio = obj.polarity === 'Negative' || obj.polarity === 'Inverse'
+      ? (val <= 0 ? 100 : (target / val) * 100)
+      : (target <= 0 ? 100 : (val / target) * 100);
+    const achievementPercent = Number(Math.min(120, Math.max(0, ratio)).toFixed(1));
+    const ratingScore = achievementPercent >= 95 ? 5 : achievementPercent >= 85 ? 4 : achievementPercent >= 75 ? 3 : achievementPercent >= 60 ? 2 : 1;
+
+    const ctx = computeEffectiveAuthContext(store, req.header('x-active-user-id'));
+    const sub: KpiTrackingSubmission = {
+      id: `KTR-${Date.now()}`,
+      objectiveId: obj.id,
+      kpiCode: obj.kpiCode,
+      kpiNameEn: obj.kpiNameEn,
+      orgUnitId: obj.orgUnitId,
+      orgUnitNameEn: obj.orgUnitNameEn,
+      quarter,
+      targetValue: target,
+      actualValue: val,
+      achievementPercent,
+      ratingScore,
+      status: 'Submitted',
+      evidenceFileName: evidenceFileName?.trim() || undefined,
+      submittedBy: ctx.user.fullNameEn,
+      submittedAtGc: new Date().toISOString(),
+    };
+    store.kpiTrackingSubmissions.unshift(sub);
+    recordAuditEntry(store, req, {
+      actionType: 'Create',
+      entityType: 'KpiTrackingSubmission',
+      recordId: sub.kpiCode,
+      orgUnitId: obj.orgUnitId,
+      orgUnitName: obj.orgUnitNameEn,
+      previousValues: null,
+      updatedValues: { quarter, targetValue: target, actualValue: val, achievementPercent },
+      summary: `Submitted ${quarter} actual (${val}) for ${obj.kpiCode} (${achievementPercent}%)`,
+    });
+    res.status(201).json(sub);
+  });
+
+  router.post('/api/bsc/kpi-tracking/:id/review', (req, res) => {
+    const { decision, remarks } = req.body as { decision?: 'Approve' | 'Reject'; remarks?: string };
+    const perm: PermissionAction = decision === 'Approve' ? 'Approve' : 'Reject';
+    const ctx = computeEffectiveAuthContext(store, req.header('x-active-user-id'));
+    if (!ctx.permissions.KpiTracking?.includes(perm)) {
+      res.status(403).json({ error: `BscAccessGuard denied ${perm} on KpiTracking` });
+      return;
+    }
+    const sub = store.kpiTrackingSubmissions.find((s) => s.id === req.params.id);
+    if (!sub) {
+      res.status(404).json({ error: 'KPI submission not found' });
+      return;
+    }
+    sub.status = decision === 'Approve' ? 'Approved' : 'Rejected';
+    sub.reviewedBy = ctx.user.username;
+    sub.reviewRemarks = remarks?.trim() || `${decision}d by supervisor`;
+    if (decision === 'Approve') {
+      const obj = store.scorecardObjectives.find((o) => o.id === sub.objectiveId);
+      if (obj) {
+        const key = `${sub.quarter.toLowerCase()}Actual` as 'q1Actual' | 'q2Actual' | 'q3Actual' | 'q4Actual';
+        obj[key] = sub.actualValue;
+        obj.scorePercent = computeObjectiveScore(obj);
+      }
+    }
+    recordAuditEntry(store, req, {
+      actionType: decision === 'Approve' ? 'Approve' : 'Reject',
+      entityType: 'KpiTrackingSubmission',
+      recordId: sub.kpiCode,
+      orgUnitId: sub.orgUnitId,
+      orgUnitName: sub.orgUnitNameEn,
+      previousValues: { status: 'Submitted' },
+      updatedValues: { status: sub.status, reviewRemarks: sub.reviewRemarks },
+      summary: `${decision}d ${sub.quarter} actual for ${sub.kpiCode}`,
+    });
+    res.json(sub);
+  });
+
+  // =========================================================================
+  // Strategic Initiatives & Risks (InitiativesRisks)
+  // =========================================================================
+  router.get('/api/bsc/initiatives-risks', bscAccessGuard(store, 'InitiativesRisks', 'Read'), (req, res) => {
+    const ctx = computeEffectiveAuthContext(store, req.header('x-active-user-id'));
+    res.json({
+      initiatives: store.initiatives.filter((i) => isRecordUnitInScope(ctx, i.orgUnitId)),
+      risks: store.strategicRisks.filter((r) => isRecordUnitInScope(ctx, r.orgUnitId)),
+      objectives: store.scorecardObjectives.filter((o) => isRecordUnitInScope(ctx, o.orgUnitId)),
+      orgUnits: store.orgUnits.filter((u) => isRecordUnitInScope(ctx, u.id)),
+    });
+  });
+
+  router.post('/api/bsc/initiatives', bscAccessGuard(store, 'InitiativesRisks', 'Create'), (req, res) => {
+    const body = req.body as Partial<StrategicInitiative>;
+    const obj = store.scorecardObjectives.find((o) => o.id === body.objectiveId) || store.scorecardObjectives[0];
+    if (!body.code?.trim() || !body.titleEn?.trim()) {
+      res.status(400).json({ error: 'Initiative code and title are required.' });
+      return;
+    }
+    const item: StrategicInitiative = {
+      id: `INIT-${Date.now()}`,
+      code: body.code.trim().toUpperCase(),
+      titleEn: body.titleEn.trim(),
+      titleAm: body.titleAm?.trim() || body.titleEn.trim(),
+      objectiveId: obj.id,
+      objectiveCode: obj.code,
+      orgUnitId: obj.orgUnitId,
+      orgUnitNameEn: obj.orgUnitNameEn,
+      ownerNameEn: body.ownerNameEn?.trim() || obj.ownerNameEn,
+      budgetEtb: Number(body.budgetEtb || 0),
+      progressPercent: Math.min(100, Math.max(0, Number(body.progressPercent || 0))),
+      startDateGc: body.startDateGc || new Date().toISOString().slice(0, 10),
+      endDateGc: body.endDateGc || '2027-06-30',
+      approvalStatus: 'PendingApproval',
+      actionPlans: [],
+    };
+    store.initiatives.unshift(item);
+    recordAuditEntry(store, req, {
+      actionType: 'Create',
+      entityType: 'StrategicInitiative',
+      recordId: item.code,
+      orgUnitId: item.orgUnitId,
+      orgUnitName: item.orgUnitNameEn,
+      previousValues: null,
+      updatedValues: { titleEn: item.titleEn, budgetEtb: item.budgetEtb },
+      summary: `Created strategic initiative ${item.code} linked to ${item.objectiveCode}`,
+    });
+    res.status(201).json(item);
+  });
+
+  router.post('/api/bsc/initiatives/:id/action-plans', bscAccessGuard(store, 'InitiativesRisks', 'Update'), (req, res) => {
+    const initItem = store.initiatives.find((i) => i.id === req.params.id);
+    if (!initItem) {
+      res.status(404).json({ error: 'Initiative not found' });
+      return;
+    }
+    const { titleEn, ownerNameEn, dueDateGc } = req.body as { titleEn?: string; ownerNameEn?: string; dueDateGc?: string };
+    if (!titleEn?.trim()) {
+      res.status(400).json({ error: 'Action plan title is required.' });
+      return;
+    }
+    initItem.actionPlans.push({
+      id: `AP-${Date.now()}`,
+      titleEn: titleEn.trim(),
+      ownerNameEn: ownerNameEn?.trim() || initItem.ownerNameEn,
+      dueDateGc: dueDateGc || '2027-03-30',
+      status: 'Planned',
+    });
+    res.json(initItem);
+  });
+
+  router.post('/api/bsc/initiatives/:id/review', (req, res) => {
+    const { decision } = req.body as { decision?: 'Approve' | 'Reject' };
+    const perm: PermissionAction = decision === 'Approve' ? 'Approve' : 'Reject';
+    const ctx = computeEffectiveAuthContext(store, req.header('x-active-user-id'));
+    if (!ctx.permissions.InitiativesRisks?.includes(perm)) {
+      res.status(403).json({ error: `BscAccessGuard denied ${perm} on InitiativesRisks` });
+      return;
+    }
+    const initItem = store.initiatives.find((i) => i.id === req.params.id);
+    if (!initItem) {
+      res.status(404).json({ error: 'Initiative not found' });
+      return;
+    }
+    initItem.approvalStatus = decision === 'Approve' ? 'Approved' : 'Rejected';
+    recordAuditEntry(store, req, {
+      actionType: decision === 'Approve' ? 'Approve' : 'Reject',
+      entityType: 'StrategicInitiative',
+      recordId: initItem.code,
+      orgUnitId: initItem.orgUnitId,
+      orgUnitName: initItem.orgUnitNameEn,
+      previousValues: null,
+      updatedValues: { approvalStatus: initItem.approvalStatus },
+      summary: `${decision}d strategic initiative ${initItem.code}`,
+    });
+    res.json(initItem);
+  });
+
+  router.post('/api/bsc/risks', bscAccessGuard(store, 'InitiativesRisks', 'Create'), (req, res) => {
+    const body = req.body as Partial<StrategicRisk>;
+    const obj = store.scorecardObjectives.find((o) => o.id === body.objectiveId) || store.scorecardObjectives[0];
+    if (!body.code?.trim() || !body.titleEn?.trim() || !body.mitigationPlanEn?.trim()) {
+      res.status(400).json({ error: 'Risk code, title, and mitigation plan are required.' });
+      return;
+    }
+    const likelihood = Math.min(5, Math.max(1, Number(body.likelihood || 3))) as 1 | 2 | 3 | 4 | 5;
+    const impact = Math.min(5, Math.max(1, Number(body.impact || 4))) as 1 | 2 | 3 | 4 | 5;
+    const risk: StrategicRisk = {
+      id: `RSK-${Date.now()}`,
+      code: body.code.trim().toUpperCase(),
+      titleEn: body.titleEn.trim(),
+      objectiveId: obj.id,
+      objectiveCode: obj.code,
+      orgUnitId: obj.orgUnitId,
+      orgUnitNameEn: obj.orgUnitNameEn,
+      likelihood,
+      impact,
+      riskScore: likelihood * impact,
+      mitigationPlanEn: body.mitigationPlanEn.trim(),
+      ownerNameEn: body.ownerNameEn?.trim() || obj.ownerNameEn,
+      status: 'Open',
+      updatedAtGc: new Date().toISOString(),
+    };
+    store.strategicRisks.unshift(risk);
+    recordAuditEntry(store, req, {
+      actionType: 'Create',
+      entityType: 'StrategicRisk',
+      recordId: risk.code,
+      orgUnitId: risk.orgUnitId,
+      orgUnitName: risk.orgUnitNameEn,
+      previousValues: null,
+      updatedValues: { riskScore: risk.riskScore, mitigationPlanEn: risk.mitigationPlanEn },
+      summary: `Logged strategic risk ${risk.code} (Score ${risk.riskScore}/25)`,
+    });
+    res.status(201).json(risk);
+  });
+
+  // =========================================================================
+  // Cascading Review Action (Approve/Reject Alignment Links)
+  // =========================================================================
+  router.post('/api/bsc/cascading/:id/review', (req, res) => {
+    const { decision } = req.body as { decision?: 'Approve' | 'Reject' };
+    const perm: PermissionAction = decision === 'Approve' ? 'Approve' : 'Reject';
+    const ctx = computeEffectiveAuthContext(store, req.header('x-active-user-id'));
+    if (!ctx.permissions.Cascading?.includes(perm)) {
+      res.status(403).json({ error: `BscAccessGuard denied ${perm} on Cascading` });
+      return;
+    }
+    const link = store.cascadeLinks.find((l) => l.id === req.params.id);
+    if (!link) {
+      res.status(404).json({ error: 'Cascade link not found' });
+      return;
+    }
+    link.alignmentStatus = decision === 'Approve' ? 'Aligned' : 'PendingReview';
+    recordAuditEntry(store, req, {
+      actionType: decision === 'Approve' ? 'Approve' : 'Reject',
+      entityType: 'CascadeAlignmentLink',
+      recordId: link.childObjectiveCode,
+      orgUnitId: link.childOrgUnitId,
+      orgUnitName: link.childOrgUnitNameEn,
+      previousValues: null,
+      updatedValues: { alignmentStatus: link.alignmentStatus },
+      summary: `${decision}d cascading alignment ${link.parentObjectiveCode} -> ${link.childObjectiveCode}`,
+    });
+    res.json(link);
+  });
+
+  // =========================================================================
+  // Branch Regions, Zones, League Table & Bulk Targets (Branch)
+  // =========================================================================
+  router.get('/api/org/branches/extras', bscAccessGuard(store, 'Branch', 'Read'), (_req, res) => {
+    const branches = store.orgUnits.filter((u) => u.isBranch && u.active);
+    const ranked = branches
+      .map((b) => {
+        const objs = store.scorecardObjectives.filter((o) => o.orgUnitId === b.id);
+        const avg = objs.length > 0
+          ? Number((objs.reduce((s, o) => s + o.scorePercent, 0) / objs.length).toFixed(1))
+          : Number((84 + ((b.code.charCodeAt(b.code.length - 1) || 1) % 12)).toFixed(1));
+        return {
+          branchId: b.id,
+          code: b.code,
+          nameEn: b.nameEn,
+          nameAm: b.nameAm,
+          regionEn: b.regionEn || 'National',
+          headEmployeeName: b.headEmployeeName || 'Branch Director',
+          employeeCount: b.employeeCount,
+          compositeScore: avg,
+        };
+      })
+      .sort((a, b) => b.compositeScore - a.compositeScore)
+      .map((b, idx) => ({ ...b, rank: idx + 1 }));
+
+    const enterpriseAverage = ranked.length > 0
+      ? Number((ranked.reduce((s, r) => s + r.compositeScore, 0) / ranked.length).toFixed(1))
+      : 0;
+
+    res.json({
+      regions: store.branchRegions,
+      zones: store.branchZones,
+      leagueTable: ranked,
+      enterpriseAverage,
+      kpiTemplates: store.kpiTemplates,
+    });
+  });
+
+  router.post('/api/org/branches/bulk-targets', bscAccessGuard(store, 'Branch', 'Update'), (req, res) => {
+    const { branchIds, kpiTemplateId, q1Target, q2Target, q3Target, q4Target } = req.body as {
+      branchIds?: string[];
+      kpiTemplateId?: string;
+      q1Target?: number;
+      q2Target?: number;
+      q3Target?: number;
+      q4Target?: number;
+    };
+    if (!Array.isArray(branchIds) || branchIds.length === 0) {
+      res.status(400).json({ error: 'Select at least one target branch.' });
+      return;
+    }
+    const tpl = store.kpiTemplates.find((k) => k.id === kpiTemplateId) || store.kpiTemplates[0];
+    let created = 0;
+    for (const brId of branchIds) {
+      const br = store.orgUnits.find((u) => u.id === brId && u.isBranch);
+      if (!br) continue;
+      store.scorecardObjectives.unshift({
+        id: `BSC-OBJ-BULK-${Date.now()}-${created}`,
+        periodId: store.periods[0].id,
+        orgUnitId: br.id,
+        orgUnitNameEn: br.nameEn,
+        perspective: 'InternalProcess',
+        code: `${br.code}-${tpl.code}`,
+        titleEn: `${tpl.nameEn} (${br.nameEn})`,
+        titleAm: tpl.nameAm,
+        weightPercent: 20,
+        parentObjectiveId: null,
+        ownerNameEn: br.headEmployeeName || 'Branch Director',
+        kpiCode: tpl.code,
+        kpiNameEn: tpl.nameEn,
+        kpiNameAm: tpl.nameAm,
+        measurementType: tpl.measurementType,
+        polarity: tpl.polarity,
+        unit: tpl.defaultUnit,
+        q1Target: Number(q1Target || tpl.defaultTarget),
+        q1Actual: 0,
+        q2Target: Number(q2Target || tpl.defaultTarget),
+        q2Actual: 0,
+        q3Target: Number(q3Target || tpl.defaultTarget),
+        q3Actual: 0,
+        q4Target: Number(q4Target || tpl.defaultTarget),
+        q4Actual: 0,
+        scorePercent: 0,
+        status: 'Aligned',
+      });
+      created += 1;
+    }
+    recordAuditEntry(store, req, {
+      actionType: 'Create',
+      entityType: 'BulkBranchTargets',
+      recordId: tpl.code,
+      previousValues: null,
+      updatedValues: { branchCount: created, q1Target, q2Target, q3Target, q4Target },
+      summary: `Rolled out KPI template ${tpl.code} targets across ${created} branch(es)`,
+    });
+    res.status(201).json({ createdCount: created });
+  });
+
+  // =========================================================================
+  // Performance Appraisals (Appraisals)
+  // =========================================================================
+  router.get('/api/performance/appraisals', bscAccessGuard(store, 'Appraisals', 'Read'), (req, res) => {
+    const ctx = computeEffectiveAuthContext(store, req.header('x-active-user-id'));
+    const scopedItems = store.appraisals.filter((a) =>
+      isEmployeeInScope(store, ctx, a.employeeId, a.orgUnitId)
+    );
+    const scopedEmps = store.employees
+      .filter((e) => isEmployeeInScope(store, ctx, e.id, e.orgUnitId))
+      .slice(0, 40);
+    res.json({
+      items: scopedItems,
+      employees: scopedEmps,
+      periods: store.periods,
+    });
+  });
+
+  router.post('/api/performance/appraisals/evaluate', bscAccessGuard(store, 'Appraisals', 'Create'), (req, res) => {
+    const { employeeId, kpiScorePercent, competencyScorePercent, supervisorRemarks } = req.body as {
+      employeeId?: string;
+      kpiScorePercent?: number;
+      competencyScorePercent?: number;
+      supervisorRemarks?: string;
+    };
+    const emp = store.employees.find((e) => e.id === employeeId);
+    if (!emp || kpiScorePercent === undefined || competencyScorePercent === undefined) {
+      res.status(400).json({ error: 'Employee, KPI score, and competency score are required.' });
+      return;
+    }
+    const kpi = Math.min(100, Math.max(0, Number(kpiScorePercent)));
+    const comp = Math.min(100, Math.max(0, Number(competencyScorePercent)));
+    const finalScore = Number((kpi * 0.7 + comp * 0.3).toFixed(1));
+    const ratingBand: EmployeeAppraisal['ratingBand'] = finalScore >= 90 ? 'Top20' : finalScore >= 75 ? 'Core70' : 'Bottom10';
+    const ctx = computeEffectiveAuthContext(store, req.header('x-active-user-id'));
+    const record: EmployeeAppraisal = {
+      id: `APR-2019-${Date.now()}`,
+      employeeId: emp.id,
+      employeeCode: emp.employeeCode,
+      employeeNameEn: emp.fullNameEn,
+      employeeNameAm: emp.fullNameAm,
+      orgUnitId: emp.orgUnitId,
+      orgUnitNameEn: emp.orgUnitNameEn,
+      periodId: store.periods[0].id,
+      periodCode: store.periods[0].code,
+      kpiScorePercent: kpi,
+      competencyScorePercent: comp,
+      finalScorePercent: finalScore,
+      ratingBand,
+      supervisorRemarks: supervisorRemarks?.trim() || 'Completed period KPI and competency appraisal.',
+      evaluatorName: ctx.user.fullNameEn,
+      status: 'Evaluated',
+      evaluatedAtGc: new Date().toISOString(),
+    };
+    store.appraisals.unshift(record);
+    recordAuditEntry(store, req, {
+      actionType: 'Create',
+      entityType: 'EmployeeAppraisal',
+      recordId: emp.employeeCode,
+      orgUnitId: emp.orgUnitId,
+      orgUnitName: emp.orgUnitNameEn,
+      previousValues: null,
+      updatedValues: { finalScorePercent: finalScore, ratingBand },
+      summary: `Evaluated appraisal for ${emp.employeeCode} (${finalScore}% · ${ratingBand})`,
+    });
+    res.status(201).json(record);
+  });
+
+  router.post('/api/performance/appraisals/:id/second-line', bscAccessGuard(store, 'Appraisals', 'Approve'), (req, res) => {
+    const item = store.appraisals.find((a) => a.id === req.params.id);
+    if (!item) {
+      res.status(404).json({ error: 'Appraisal not found' });
+      return;
+    }
+    const ctx = computeEffectiveAuthContext(store, req.header('x-active-user-id'));
+    item.status = 'SecondLineApproved';
+    item.secondLineApproverName = ctx.user.fullNameEn;
+    recordAuditEntry(store, req, {
+      actionType: 'Approve',
+      entityType: 'EmployeeAppraisal',
+      recordId: item.employeeCode,
+      orgUnitId: item.orgUnitId,
+      orgUnitName: item.orgUnitNameEn,
+      previousValues: { status: 'Evaluated' },
+      updatedValues: { status: 'SecondLineApproved' },
+      summary: `Second-line approved appraisal ${item.id} for ${item.employeeCode}`,
+    });
+    res.json(item);
+  });
+
+  router.post('/api/performance/appraisals/:id/revert', bscAccessGuard(store, 'Appraisals', 'Reject'), (req, res) => {
+    const item = store.appraisals.find((a) => a.id === req.params.id);
+    if (!item) {
+      res.status(404).json({ error: 'Appraisal not found' });
+      return;
+    }
+    item.status = 'RevertedByHr';
+    recordAuditEntry(store, req, {
+      actionType: 'Reject',
+      entityType: 'EmployeeAppraisal',
+      recordId: item.employeeCode,
+      orgUnitId: item.orgUnitId,
+      orgUnitName: item.orgUnitNameEn,
+      previousValues: null,
+      updatedValues: { status: 'RevertedByHr' },
+      summary: `HR reverted appraisal ${item.id} for ${item.employeeCode}`,
+    });
+    res.json(item);
+  });
+
+  // =========================================================================
+  // PIP Governance — 4-Working-Day SLA (Pip)
+  // =========================================================================
+  router.get('/api/performance/pip', bscAccessGuard(store, 'Pip', 'Read'), (req, res) => {
+    const ctx = computeEffectiveAuthContext(store, req.header('x-active-user-id'));
+    res.json({
+      items: store.pipPlans.filter((p) => isEmployeeInScope(store, ctx, p.employeeId, p.orgUnitId)),
+      employees: store.employees.filter((e) => isEmployeeInScope(store, ctx, e.id, e.orgUnitId)).slice(0, 40),
+    });
+  });
+
+  router.post('/api/performance/pip', bscAccessGuard(store, 'Pip', 'Create'), (req, res) => {
+    const { employeeId, deficiencySummary, coachingObjective } = req.body as {
+      employeeId?: string;
+      deficiencySummary?: string;
+      coachingObjective?: string;
+    };
+    const emp = store.employees.find((e) => e.id === employeeId);
+    if (!emp || !deficiencySummary?.trim() || !coachingObjective?.trim()) {
+      res.status(400).json({ error: 'Employee, deficiency summary, and 90-day coaching objective are required.' });
+      return;
+    }
+    const createdAtGc = new Date().toISOString();
+    const slaDeadlineGc = addWorkingDays(createdAtGc, 4);
+    const plan: PipPlan = {
+      id: `PIP-2019-${Date.now().toString().slice(-4)}`,
+      employeeId: emp.id,
+      employeeCode: emp.employeeCode,
+      employeeNameEn: emp.fullNameEn,
+      orgUnitId: emp.orgUnitId,
+      orgUnitNameEn: emp.orgUnitNameEn,
+      supervisorNameEn: emp.supervisorNameEn || 'Unit Supervisor',
+      periodLabel: 'FY 2019 EC · H1',
+      deficiencySummary: deficiencySummary.trim(),
+      coachingObjective: coachingObjective.trim(),
+      slaDeadlineGc,
+      status: 'PendingAcknowledgement',
+      createdAtGc,
+    };
+    store.pipPlans.unshift(plan);
+    recordAuditEntry(store, req, {
+      actionType: 'Create',
+      entityType: 'PipPlan',
+      recordId: plan.id,
+      orgUnitId: emp.orgUnitId,
+      orgUnitName: emp.orgUnitNameEn,
+      previousValues: null,
+      updatedValues: { slaDeadlineGc },
+      summary: `Initiated 4-day SLA PIP ${plan.id} for ${emp.employeeCode}`,
+    });
+    res.status(201).json(plan);
+  });
+
+  router.post('/api/performance/pip/:id/acknowledge', bscAccessGuard(store, 'Pip', 'Update'), (req, res) => {
+    const plan = store.pipPlans.find((p) => p.id === req.params.id);
+    if (!plan) {
+      res.status(404).json({ error: 'PIP record not found' });
+      return;
+    }
+    plan.status = 'Acknowledged';
+    plan.acknowledgedAtGc = new Date().toISOString();
+    recordAuditEntry(store, req, {
+      actionType: 'Update',
+      entityType: 'PipPlan',
+      recordId: plan.id,
+      orgUnitId: plan.orgUnitId,
+      orgUnitName: plan.orgUnitNameEn,
+      previousValues: { status: 'PendingAcknowledgement' },
+      updatedValues: { status: 'Acknowledged', acknowledgedAtGc: plan.acknowledgedAtGc },
+      summary: `Employee acknowledged PIP ${plan.id}`,
+    });
+    res.json(plan);
+  });
+
+  // =========================================================================
+  // 360° Confidential Feedback (Feedback360)
+  // =========================================================================
+  router.get('/api/performance/feedback360', bscAccessGuard(store, 'Feedback360', 'Read'), (req, res) => {
+    const ctx = computeEffectiveAuthContext(store, req.header('x-active-user-id'));
+    const scopedCycles = store.feedback360Cycles.filter((c) => {
+      const emp = store.employees.find((e) => e.id === c.subjectEmployeeId);
+      return isEmployeeInScope(store, ctx, c.subjectEmployeeId, emp?.orgUnitId);
+    });
+    const cycleIds = new Set(scopedCycles.map((c) => c.id));
+    res.json({
+      cycles: scopedCycles,
+      responses: store.feedback360Responses.filter((r) => cycleIds.has(r.cycleId)),
+      employees: store.employees.filter((e) => isEmployeeInScope(store, ctx, e.id, e.orgUnitId)).slice(0, 40),
+    });
+  });
+
+  router.post('/api/performance/feedback360/cycles', bscAccessGuard(store, 'Feedback360', 'Create'), (req, res) => {
+    const { titleEn, subjectEmployeeId, dueDateGc } = req.body as {
+      titleEn?: string;
+      subjectEmployeeId?: string;
+      dueDateGc?: string;
+    };
+    const emp = store.employees.find((e) => e.id === subjectEmployeeId);
+    if (!titleEn?.trim() || !emp) {
+      res.status(400).json({ error: 'Cycle title and subject employee are required.' });
+      return;
+    }
+    const cycle: Feedback360Cycle = {
+      id: `F360-${Date.now()}`,
+      titleEn: titleEn.trim(),
+      periodCode: 'FY-2019-EC',
+      subjectEmployeeId: emp.id,
+      subjectEmployeeNameEn: emp.fullNameEn,
+      orgUnitNameEn: emp.orgUnitNameEn,
+      dueDateGc: dueDateGc || '2026-12-30',
+      status: 'Active',
+      responsesCount: 0,
+      avgRating: 0,
+    };
+    store.feedback360Cycles.unshift(cycle);
+    res.status(201).json(cycle);
+  });
+
+  router.post('/api/performance/feedback360/cycles/:id/respond', bscAccessGuard(store, 'Feedback360', 'Update'), (req, res) => {
+    const cycle = store.feedback360Cycles.find((c) => c.id === req.params.id);
+    if (!cycle) {
+      res.status(404).json({ error: '360 cycle not found' });
+      return;
+    }
+    const body = req.body as Partial<Feedback360Response>;
+    const resp: Feedback360Response = {
+      id: `F360R-${Date.now()}`,
+      cycleId: cycle.id,
+      raterRole: body.raterRole || 'Peer',
+      leadershipScore: Number(body.leadershipScore || 4),
+      collaborationScore: Number(body.collaborationScore || 4),
+      executionScore: Number(body.executionScore || 4),
+      strengthsComment: body.strengthsComment?.trim() || 'Strong team execution.',
+      improvementComment: body.improvementComment?.trim() || 'Continue cross-branch sharing.',
+      submittedAtGc: new Date().toISOString(),
+    };
+    store.feedback360Responses.unshift(resp);
+    const cycleResps = store.feedback360Responses.filter((r) => r.cycleId === cycle.id);
+    cycle.responsesCount = cycleResps.length;
+    cycle.avgRating = Number(
+      (
+        cycleResps.reduce((s, r) => s + (r.leadershipScore + r.collaborationScore + r.executionScore) / 3, 0) /
+        Math.max(1, cycleResps.length)
+      ).toFixed(2)
+    );
+    res.status(201).json(resp);
+  });
+
+  // =========================================================================
+  // Continuous Review, EPDMS, IDPs, Competencies & Calibration (ContinuousReview)
+  // =========================================================================
+  router.get('/api/performance/continuous', bscAccessGuard(store, 'ContinuousReview', 'Read'), (req, res) => {
+    const ctx = computeEffectiveAuthContext(store, req.header('x-active-user-id'));
+    const inEmpScope = (empId: string) => {
+      const emp = store.employees.find((e) => e.id === empId);
+      return isEmployeeInScope(store, ctx, empId, emp?.orgUnitId);
+    };
+    res.json({
+      epdmsCheckIns: store.epdmsCheckIns.filter((e) => inEmpScope(e.employeeId)),
+      oneOnOnes: store.oneOnOneCheckIns.filter((o) => inEmpScope(o.employeeId)),
+      idps: store.idps.filter((i) => inEmpScope(i.employeeId)),
+      competencies: store.competencies,
+      recognitions: store.peerRecognitions,
+      calibrations: isTeamAuthorized(ctx) ? store.calibrationSessions : [],
+      employees: store.employees.filter((e) => isEmployeeInScope(store, ctx, e.id, e.orgUnitId)).slice(0, 40),
+    });
+  });
+
+  router.post('/api/performance/continuous/epdms', bscAccessGuard(store, 'ContinuousReview', 'Create'), (req, res) => {
+    const { employeeId, monthLabel, keyDeliverablesEn, coachingFeedbackEn, progressPercent } = req.body as {
+      employeeId?: string;
+      monthLabel?: string;
+      keyDeliverablesEn?: string;
+      coachingFeedbackEn?: string;
+      progressPercent?: number;
+    };
+    const emp = store.employees.find((e) => e.id === employeeId) || store.employees[5];
+    if (!keyDeliverablesEn?.trim()) {
+      res.status(400).json({ error: 'Monthly key deliverables are required.' });
+      return;
+    }
+    const item: EpdmsMonthlyCheckIn = {
+      id: `EPDMS-${Date.now()}`,
+      employeeId: emp.id,
+      employeeNameEn: emp.fullNameEn,
+      orgUnitNameEn: emp.orgUnitNameEn,
+      monthLabel: monthLabel?.trim() || 'Tahsas 2019 EC',
+      keyDeliverablesEn: keyDeliverablesEn.trim(),
+      coachingFeedbackEn: coachingFeedbackEn?.trim() || 'On track for quarterly milestone.',
+      progressPercent: Math.min(100, Math.max(0, Number(progressPercent || 85))),
+      signedByEmployee: false,
+      signedBySupervisor: false,
+      recordedAtGc: new Date().toISOString(),
+    };
+    store.epdmsCheckIns.unshift(item);
+    res.status(201).json(item);
+  });
+
+  router.post('/api/performance/continuous/epdms/:id/sign', bscAccessGuard(store, 'ContinuousReview', 'Update'), (req, res) => {
+    const item = store.epdmsCheckIns.find((e) => e.id === req.params.id);
+    if (!item) {
+      res.status(404).json({ error: 'EPDMS check-in not found' });
+      return;
+    }
+    const { role } = req.body as { role?: 'Employee' | 'Supervisor' };
+    if (role === 'Supervisor') item.signedBySupervisor = true;
+    else item.signedByEmployee = true;
+    res.json(item);
+  });
+
+  router.post('/api/performance/continuous/idps', bscAccessGuard(store, 'ContinuousReview', 'Create'), (req, res) => {
+    const { employeeId, competencyTargetEn, actionPlanEn, targetDateGc } = req.body as {
+      employeeId?: string;
+      competencyTargetEn?: string;
+      actionPlanEn?: string;
+      targetDateGc?: string;
+    };
+    const emp = store.employees.find((e) => e.id === employeeId) || store.employees[5];
+    if (!competencyTargetEn?.trim() || !actionPlanEn?.trim()) {
+      res.status(400).json({ error: 'Competency target and action plan are required.' });
+      return;
+    }
+    const idp: IndividualDevelopmentPlan = {
+      id: `IDP-${Date.now()}`,
+      employeeId: emp.id,
+      employeeNameEn: emp.fullNameEn,
+      competencyTargetEn: competencyTargetEn.trim(),
+      actionPlanEn: actionPlanEn.trim(),
+      targetDateGc: targetDateGc || '2027-05-30',
+      progressPercent: 10,
+      status: 'Active',
+    };
+    store.idps.unshift(idp);
+    res.status(201).json(idp);
+  });
+
+  router.post('/api/performance/continuous/recognition', bscAccessGuard(store, 'ContinuousReview', 'Create'), (req, res) => {
+    const { recipientEmployeeId, badgeValue, messageEn } = req.body as {
+      recipientEmployeeId?: string;
+      badgeValue?: string;
+      messageEn?: string;
+    };
+    const emp = store.employees.find((e) => e.id === recipientEmployeeId) || store.employees[6];
+    if (!badgeValue?.trim() || !messageEn?.trim()) {
+      res.status(400).json({ error: 'Badge and recognition message are required.' });
+      return;
+    }
+    const ctx = computeEffectiveAuthContext(store, req.header('x-active-user-id'));
+    const rec: PeerRecognition = {
+      id: `REC-${Date.now()}`,
+      recipientEmployeeId: emp.id,
+      recipientNameEn: emp.fullNameEn,
+      senderNameEn: ctx.user.fullNameEn,
+      badgeValue: badgeValue.trim(),
+      messageEn: messageEn.trim(),
+      givenAtGc: new Date().toISOString(),
+    };
+    store.peerRecognitions.unshift(rec);
+    res.status(201).json(rec);
+  });
+
+  // =========================================================================
+  // Analytics, 20-70-10 Calibration, Reports & Deterministic AI Insights
+  // =========================================================================
+  router.get('/api/analytics/workspace', bscAccessGuard(store, 'AnalyticsInsights', 'Read'), (req, res) => {
+    const ctx = computeEffectiveAuthContext(store, req.header('x-active-user-id'));
+    const scopedAppraisals = store.appraisals.filter((a) =>
+      isEmployeeInScope(store, ctx, a.employeeId, a.orgUnitId)
+    );
+    const totalAppraisals = Math.max(1, scopedAppraisals.length);
+    const topCount = scopedAppraisals.filter((a) => a.ratingBand === 'Top20').length;
+    const coreCount = scopedAppraisals.filter((a) => a.ratingBand === 'Core70').length;
+    const bottomCount = scopedAppraisals.filter((a) => a.ratingBand === 'Bottom10').length;
+
+    const calibrationBuckets = [
+      { band: 'Top 20% (Exceeds)', targetPercent: 20, actualPercent: Number(((topCount / totalAppraisals) * 100).toFixed(1)), count: topCount },
+      { band: 'Core 70% (Meets)', targetPercent: 70, actualPercent: Number(((coreCount / totalAppraisals) * 100).toFixed(1)), count: coreCount },
+      { band: 'Bottom 10% (Needs PIP)', targetPercent: 10, actualPercent: Number(((bottomCount / totalAppraisals) * 100).toFixed(1)), count: bottomCount },
+    ];
+
+    const scopedObjectives = store.scorecardObjectives.filter((o) => isRecordUnitInScope(ctx, o.orgUnitId));
+    const scores = scopedObjectives.filter((o) => o.scorePercent > 0).map((o) => o.scorePercent);
+    const mean = scores.length > 0 ? scores.reduce((a, b) => a + b, 0) / scores.length : 88;
+    const std = Math.max(1, Math.sqrt(scores.reduce((s, v) => s + Math.pow(v - mean, 2), 0) / Math.max(1, scores.length)));
+
+    const anomalies = scopedObjectives
+      .filter((o) => o.scorePercent > 0)
+      .map((o) => {
+        const zScore = Number(((o.scorePercent - mean) / std).toFixed(2));
+        const flagged = Math.abs(zScore) >= 1.4 || o.scorePercent < 75;
+        return {
+          objectiveCode: o.code,
+          kpiCode: o.kpiCode,
+          orgUnitNameEn: o.orgUnitNameEn,
+          scorePercent: o.scorePercent,
+          zScore,
+          riskLevel: o.scorePercent < 75 ? 'Critical' : Math.abs(zScore) >= 1.4 ? 'Outlier' : 'Normal',
+          flagged,
+        };
+      })
+      .filter((a) => a.flagged);
+
+    const forecasts = scopedObjectives.slice(0, 6).map((o) => {
+      const q1 = o.q1Target > 0 ? (o.q1Actual / o.q1Target) * 100 : 88;
+      const q2 = o.q2Target > 0 ? (o.q2Actual / o.q2Target) * 100 : q1 + 1.5;
+      const slope = q2 - q1;
+      const predictedNextQ = Number(Math.min(115, Math.max(55, q2 + slope * 0.65)).toFixed(1));
+      return {
+        kpiCode: o.kpiCode,
+        kpiNameEn: o.kpiNameEn,
+        orgUnitNameEn: o.orgUnitNameEn,
+        currentScore: Number(q2.toFixed(1)),
+        predictedNextQuarter: predictedNextQ,
+        trendDirection: slope >= 0 ? 'Upward' : 'Declining',
+      };
+    });
+
+    res.json({
+      calibrationBuckets,
+      reportTemplates: store.savedReportTemplates,
+      anomalies,
+      forecasts,
+      enterpriseMeanScore: Number(mean.toFixed(1)),
+    });
+  });
+
+  router.post('/api/analytics/reports/templates', bscAccessGuard(store, 'AnalyticsInsights', 'Export'), (req, res) => {
+    const { nameEn, reportType, scheduleFrequency } = req.body as Partial<SavedReportTemplate>;
+    if (!nameEn?.trim()) {
+      res.status(400).json({ error: 'Report template name is required.' });
+      return;
+    }
+    const ctx = computeEffectiveAuthContext(store, req.header('x-active-user-id'));
+    const tpl: SavedReportTemplate = {
+      id: `RPT-${Date.now()}`,
+      nameEn: nameEn.trim(),
+      reportType: reportType || 'EnterpriseScorecard',
+      scopeLabel: 'Enterprise-Wide',
+      scheduleFrequency: scheduleFrequency || 'Monthly',
+      lastRunAtGc: new Date().toISOString(),
+      createdBy: ctx.user.username,
+    };
+    store.savedReportTemplates.unshift(tpl);
+    res.status(201).json(tpl);
+  });
+
+  // =========================================================================
+  // Approval Inbox & Evidence Document Control (ApprovalHub)
+  // =========================================================================
+  router.get('/api/governance/approval-hub', bscAccessGuard(store, 'ApprovalHub', 'Read'), (req, res) => {
+    const ctx = computeEffectiveAuthContext(store, req.header('x-active-user-id'));
+    const emp = store.employees.find((e) => e.id === ctx.user.employeeId);
+    const unitNamesInScope = new Set(
+      store.orgUnits.filter((u) => isRecordUnitInScope(ctx, u.id)).map((u) => u.nameEn)
+    );
+    const scopedTasks = store.approvalTasks.filter((t) => {
+      if (ctx.scopeLevel === 'OrganizationWide') return true;
+      if (ctx.scopeLevel === 'Self') return t.requestedBy === ctx.user.fullNameEn;
+      return unitNamesInScope.has(t.orgUnitNameEn) || t.requestedBy === ctx.user.fullNameEn;
+    });
+    const scopedDocuments = store.evidenceDocuments.filter((d) => {
+      if (ctx.scopeLevel === 'OrganizationWide') return true;
+      if (ctx.scopeLevel === 'Self') return d.uploadedBy === ctx.user.fullNameEn || (emp ? d.orgUnitNameEn === emp.branchNameEn : false);
+      return unitNamesInScope.has(d.orgUnitNameEn) || d.uploadedBy === ctx.user.fullNameEn;
+    });
+    const sodConflicts = ctx.scopeLevel === 'OrganizationWide' || ctx.user.roles.includes('ComplianceAuditor')
+      ? store.users
+          .filter((u) => u.roles.includes('BranchDirector') && u.roles.includes('ComplianceAuditor'))
+          .map((u) => ({ username: u.username, reason: 'Simultaneous operational & audit privilege' }))
+      : [];
+
+    res.json({
+      tasks: scopedTasks,
+      documents: scopedDocuments,
+      accessReviews: ctx.scopeLevel === 'OrganizationWide' || ctx.user.roles.includes('ComplianceAuditor') ? store.accessReviews : [],
+      sodConflicts,
+    });
+  });
+
+  router.post('/api/governance/approvals/:id/act', (req, res) => {
+    const { decision, remarks } = req.body as { decision?: 'Approved' | 'Rejected' | 'Cancelled'; remarks?: string };
+    const ctx = computeEffectiveAuthContext(store, req.header('x-active-user-id'));
+    const perm: PermissionAction = decision === 'Rejected' ? 'Reject' : 'Approve';
+    if (!ctx.permissions.ApprovalHub?.includes(perm)) {
+      res.status(403).json({ error: `BscAccessGuard denied ${perm} on ApprovalHub` });
+      return;
+    }
+    const task = store.approvalTasks.find((t) => t.id === req.params.id);
+    if (!task) {
+      res.status(404).json({ error: 'Approval task not found' });
+      return;
+    }
+    task.status = decision || 'Approved';
+    task.remarks = remarks?.trim() || `${task.status} by ${ctx.user.username}`;
+    recordAuditEntry(store, req, {
+      actionType: decision === 'Rejected' ? 'Reject' : 'Approve',
+      entityType: 'ApprovalTask',
+      recordId: task.referenceCode,
+      previousValues: { status: 'Pending' },
+      updatedValues: { status: task.status, remarks: task.remarks },
+      summary: `${task.status} ${task.entityType} task ${task.referenceCode}`,
+    });
+    res.json(task);
+  });
+
+  router.post('/api/governance/documents', bscAccessGuard(store, 'ApprovalHub', 'Create'), (req, res) => {
+    const { titleEn, kpiCode, retentionYears } = req.body as {
+      titleEn?: string;
+      kpiCode?: string;
+      retentionYears?: number;
+    };
+    if (!titleEn?.trim() || !kpiCode?.trim()) {
+      res.status(400).json({ error: 'Document title and KPI code are required.' });
+      return;
+    }
+    const ctx = computeEffectiveAuthContext(store, req.header('x-active-user-id'));
+    const doc: EvidenceDocument = {
+      id: `DOC-${Date.now()}`,
+      documentCode: `EVD-2019-${String(store.evidenceDocuments.length + 1).padStart(3, '0')}`,
+      titleEn: titleEn.trim(),
+      kpiCode: kpiCode.trim().toUpperCase(),
+      orgUnitNameEn: ctx.user.branchNameEn || 'HQ',
+      versionNumber: 1,
+      uploadedBy: ctx.user.fullNameEn,
+      uploadedAtGc: new Date().toISOString(),
+      checkedOutBy: null,
+      legalHold: false,
+      retentionYears: Number(retentionYears || 7),
+      status: 'Active',
+    };
+    store.evidenceDocuments.unshift(doc);
+    res.status(201).json(doc);
+  });
+
+  router.post('/api/governance/documents/:id/action', bscAccessGuard(store, 'ApprovalHub', 'Update'), (req, res) => {
+    const doc = store.evidenceDocuments.find((d) => d.id === req.params.id);
+    if (!doc) {
+      res.status(404).json({ error: 'Evidence document not found' });
+      return;
+    }
+    const ctx = computeEffectiveAuthContext(store, req.header('x-active-user-id'));
+    const { action } = req.body as { action?: 'CheckOut' | 'CheckIn' | 'NewVersion' | 'LegalHold' };
+    if (action === 'CheckOut') {
+      doc.checkedOutBy = ctx.user.username;
+      doc.status = 'CheckedOut';
+    } else if (action === 'CheckIn') {
+      doc.checkedOutBy = null;
+      doc.status = doc.legalHold ? 'LegalHold' : 'Active';
+    } else if (action === 'NewVersion') {
+      doc.versionNumber += 1;
+      doc.uploadedAtGc = new Date().toISOString();
+    } else if (action === 'LegalHold') {
+      doc.legalHold = !doc.legalHold;
+      doc.status = doc.legalHold ? 'LegalHold' : 'Active';
+    }
+    recordAuditEntry(store, req, {
+      actionType: 'Update',
+      entityType: 'EvidenceDocument',
+      recordId: doc.documentCode,
+      previousValues: null,
+      updatedValues: { action, versionNumber: doc.versionNumber, status: doc.status },
+      summary: `Applied ${action} to evidence document ${doc.documentCode}`,
+    });
+    res.json(doc);
+  });
+
+  // =========================================================================
+  // Engagement, Discussion Threads & Notification Templates (EngagementHub)
+  // =========================================================================
+  router.get('/api/engagement/workspace', bscAccessGuard(store, 'EngagementHub', 'Read'), (_req, res) => {
+    res.json({
+      threads: store.discussionThreads,
+      preferences: store.notificationPreferences,
+      templates: store.notificationTemplates,
+    });
+  });
+
+  router.post('/api/engagement/threads', bscAccessGuard(store, 'EngagementHub', 'Create'), (req, res) => {
+    const { subjectType, subjectCode, subjectTitleEn, initialComment } = req.body as {
+      subjectType?: DiscussionThread['subjectType'];
+      subjectCode?: string;
+      subjectTitleEn?: string;
+      initialComment?: string;
+    };
+    if (!subjectCode?.trim() || !subjectTitleEn?.trim() || !initialComment?.trim()) {
+      res.status(400).json({ error: 'Subject code, title, and initial comment are required.' });
+      return;
+    }
+    const ctx = computeEffectiveAuthContext(store, req.header('x-active-user-id'));
+    const thr: DiscussionThread = {
+      id: `THR-${Date.now()}`,
+      subjectType: subjectType || 'Objective',
+      subjectCode: subjectCode.trim().toUpperCase(),
+      subjectTitleEn: subjectTitleEn.trim(),
+      locked: false,
+      comments: [
+        {
+          id: `CMT-${Date.now()}`,
+          authorName: ctx.user.fullNameEn,
+          authorRole: ctx.user.roles[0] || 'Staff',
+          body: initialComment.trim(),
+          timestampGc: new Date().toISOString(),
+        },
+      ],
+    };
+    store.discussionThreads.unshift(thr);
+    res.status(201).json(thr);
+  });
+
+  router.post('/api/engagement/threads/:id/comment', bscAccessGuard(store, 'EngagementHub', 'Update'), (req, res) => {
+    const thr = store.discussionThreads.find((t) => t.id === req.params.id);
+    if (!thr) {
+      res.status(404).json({ error: 'Thread not found' });
+      return;
+    }
+    if (thr.locked) {
+      res.status(400).json({ error: 'Thread is locked by governance admin.' });
+      return;
+    }
+    const { body } = req.body as { body?: string };
+    if (!body?.trim()) {
+      res.status(400).json({ error: 'Comment text is required.' });
+      return;
+    }
+    const ctx = computeEffectiveAuthContext(store, req.header('x-active-user-id'));
+    thr.comments.push({
+      id: `CMT-${Date.now()}`,
+      authorName: ctx.user.fullNameEn,
+      authorRole: ctx.user.roles[0] || 'Staff',
+      body: body.trim(),
+      timestampGc: new Date().toISOString(),
+    });
+    res.json(thr);
+  });
+
+  router.put('/api/engagement/preferences', bscAccessGuard(store, 'EngagementHub', 'Update'), (req, res) => {
+    const { eventKey, inAppEnabled, emailEnabled, digestMode } = req.body as Partial<NotificationPreference>;
+    const pref = store.notificationPreferences.find((p) => p.eventKey === eventKey);
+    if (!pref) {
+      res.status(404).json({ error: 'Preference event not found' });
+      return;
+    }
+    if (inAppEnabled !== undefined) pref.inAppEnabled = inAppEnabled;
+    if (emailEnabled !== undefined) pref.emailEnabled = emailEnabled;
+    if (digestMode) pref.digestMode = digestMode;
+    res.json(pref);
+  });
+
+  // =========================================================================
+  // Platform Operations & Multi-Tenancy (PlatformOps)
+  // =========================================================================
+  router.get('/api/platform/workspace', bscAccessGuard(store, 'PlatformOps', 'Read'), (_req, res) => {
+    res.json({
+      flags: store.featureFlags,
+      apiClients: store.apiClients,
+      outbox: store.outboxMessages,
+      tenants: store.tenants,
+    });
+  });
+
+  router.post('/api/platform/flags/:key/toggle', bscAccessGuard(store, 'PlatformOps', 'ManageSettings'), (req, res) => {
+    const flag = store.featureFlags.find((f) => f.key === req.params.key);
+    if (!flag) {
+      res.status(404).json({ error: 'Feature flag not found' });
+      return;
+    }
+    const ctx = computeEffectiveAuthContext(store, req.header('x-active-user-id'));
+    flag.enabled = !flag.enabled;
+    flag.updatedBy = ctx.user.username;
+    flag.updatedAtGc = new Date().toISOString();
+    recordAuditEntry(store, req, {
+      actionType: 'Update',
+      entityType: 'FeatureFlag',
+      recordId: flag.key,
+      previousValues: { enabled: !flag.enabled },
+      updatedValues: { enabled: flag.enabled },
+      summary: `Toggled feature flag ${flag.key} -> ${flag.enabled}`,
+    });
+    res.json(flag);
+  });
+
+  router.post('/api/platform/api-clients', bscAccessGuard(store, 'PlatformOps', 'Create'), (req, res) => {
+    const { clientName, scopes } = req.body as { clientName?: string; scopes?: string[] };
+    if (!clientName?.trim()) {
+      res.status(400).json({ error: 'API client name is required.' });
+      return;
+    }
+    const secret = `epss_${crypto.randomBytes(12).toString('hex')}`;
+    const item: ApiClientItem = {
+      id: `API-${Date.now()}`,
+      clientName: clientName.trim(),
+      clientKeyPrefix: secret.slice(0, 18),
+      scopes: Array.isArray(scopes) && scopes.length > 0 ? scopes : ['org:read', 'kpi:read'],
+      active: true,
+      createdAtGc: new Date().toISOString(),
+    };
+    store.apiClients.unshift(item);
+    recordAuditEntry(store, req, {
+      actionType: 'Create',
+      entityType: 'ApiClient',
+      recordId: item.clientKeyPrefix,
+      previousValues: null,
+      updatedValues: { clientName: item.clientName, scopes: item.scopes },
+      summary: `Issued API client credentials for ${item.clientName}`,
+    });
+    res.status(201).json({ client: item, generatedSecretOnce: secret });
+  });
+
+  router.post('/api/platform/outbox/sweep', bscAccessGuard(store, 'PlatformOps', 'Update'), (req, res) => {
+    let processed = 0;
+    for (const msg of store.outboxMessages) {
+      if (msg.status !== 'Processed') {
+        msg.status = 'Processed';
+        msg.attempts += 1;
+        processed += 1;
+      }
+    }
+    realtimeHub.runBackgroundJob({
+      jobType: 'PermissionsCacheRefresh',
+      titleEn: 'Transactional Outbox & HRIS Sync Sweep',
+      titleAm: 'የውጭ መልእክት እና HRIS ማመሳሰል',
+      completeMessageEn: `Dispatched ${processed} pending outbox integration event(s).`,
+      completeMessageAm: `${processed} በመጠባበቅ ላይ ያሉ መልእክቶች ተልከዋል።`,
+    });
+    recordAuditEntry(store, req, {
+      actionType: 'Update',
+      entityType: 'TransactionalOutbox',
+      recordId: 'OUTBOX-SWEEP',
+      previousValues: null,
+      updatedValues: { processed },
+      summary: `Executed transactional outbox sweep (${processed} processed)`,
+    });
+    res.json({ processed, outbox: store.outboxMessages });
+  });
+
+  router.post('/api/platform/tenants', bscAccessGuard(store, 'PlatformOps', 'Create'), (req, res) => {
+    const { code, nameEn, hostDomain } = req.body as Partial<TenantItem>;
+    if (!code?.trim() || !nameEn?.trim() || !hostDomain?.trim()) {
+      res.status(400).json({ error: 'Tenant code, name, and host domain are required.' });
+      return;
+    }
+    const tenant: TenantItem = {
+      id: `TEN-${Date.now()}`,
+      code: code.trim().toUpperCase(),
+      nameEn: nameEn.trim(),
+      nameAm: ((req.body?.nameAm as string) || nameEn).trim(),
+      hostDomain: hostDomain.trim().toLowerCase(),
+      activeUsers: 1,
+      status: 'Active',
+      createdAtGc: new Date().toISOString(),
+    };
+    store.tenants.unshift(tenant);
+    res.status(201).json(tenant);
+  });
+
+  // =========================================================================
+  // Workspace Deliverables, Action Items, Team Summary, Timeline & Compliance
+  // =========================================================================
+  router.get('/api/workspace/deliverables', bscAccessGuard(store, 'BalancedScorecard', 'Read'), (req, res) => {
+    const ctx = computeEffectiveAuthContext(store, req.header('x-active-user-id'));
+    const scope = String(req.query.scope || 'personal').trim();
+    if (scope === 'team' && !isTeamAuthorized(ctx)) {
+      res.status(403).json({ error: 'Forbidden: Team deliverables view requires Team Leader or managerial authorization.' });
+      return;
+    }
+    const items = store.deliverables.filter((d) => {
+      if (scope === 'personal' && ctx.scopeLevel !== 'OrganizationWide') {
+        return d.ownerEmployeeId === ctx.user.employeeId || isRecordUnitInScope(ctx, d.orgUnitId);
+      }
+      return isEmployeeInScope(store, ctx, d.ownerEmployeeId, d.orgUnitId);
+    });
+    res.json({ items, objectives: store.scorecardObjectives.filter((o) => isRecordUnitInScope(ctx, o.orgUnitId)) });
+  });
+
+  router.post('/api/workspace/deliverables', bscAccessGuard(store, 'BalancedScorecard', 'Read'), (req, res) => {
+    const ctx = computeEffectiveAuthContext(store, req.header('x-active-user-id'));
+    const emp = store.employees.find((e) => e.id === ctx.user.employeeId) || store.employees[0];
+    const body = (req.body || {}) as Partial<DeliverableItem>;
+    if (!body.titleEn?.trim() || !body.dueDateGc) {
+      res.status(400).json({ error: 'Deliverable title and due date are required.' });
+      return;
+    }
+    const obj = body.objectiveId
+      ? store.scorecardObjectives.find((o) => o.id === body.objectiveId)
+      : store.scorecardObjectives.find((o) => isRecordUnitInScope(ctx, o.orgUnitId));
+    const unit = store.orgUnits.find((u) => u.id === (body.orgUnitId || emp.orgUnitId)) || store.orgUnits[0];
+    if (!isRecordUnitInScope(ctx, unit.id)) {
+      res.status(403).json({ error: 'Forbidden: target organizational unit is outside your authorized scope.' });
+      return;
+    }
+    const item: DeliverableItem = {
+      id: `DELIV-${Date.now()}`,
+      code: body.code?.trim() || `DLV-${String(store.deliverables.length + 101)}`,
+      titleEn: body.titleEn.trim(),
+      titleAm: body.titleAm?.trim() || body.titleEn.trim(),
+      objectiveId: obj?.id || 'BSC-OBJ-01',
+      objectiveCode: obj?.code || 'FIN-01',
+      ownerEmployeeId: body.ownerEmployeeId || emp.id,
+      ownerNameEn: body.ownerNameEn?.trim() || emp.fullNameEn,
+      orgUnitId: unit.id,
+      orgUnitNameEn: unit.nameEn,
+      branchId: unit.isBranch ? unit.id : emp.branchId,
+      quarter: body.quarter || 'Q2',
+      dueDateGc: body.dueDateGc,
+      progressPercent: Math.min(100, Math.max(0, Number(body.progressPercent || 0))),
+      status: body.status || 'InProgress',
+      evidenceRef: body.evidenceRef?.trim() || undefined,
+      updatedAtGc: new Date().toISOString(),
+    };
+    store.deliverables.unshift(item);
+    recordAuditEntry(store, req, {
+      actionType: 'Create',
+      entityType: 'DeliverableItem',
+      recordId: item.id,
+      orgUnitId: item.orgUnitId,
+      orgUnitName: item.orgUnitNameEn,
+      previousValues: null,
+      updatedValues: { titleEn: item.titleEn, status: item.status },
+      summary: `Created deliverable "${item.titleEn}" (${item.objectiveCode})`,
+    });
+    res.status(201).json(item);
+  });
+
+  router.put('/api/workspace/deliverables/:id', bscAccessGuard(store, 'BalancedScorecard', 'Read'), (req, res) => {
+    const ctx = computeEffectiveAuthContext(store, req.header('x-active-user-id'));
+    const item = store.deliverables.find((d) => d.id === req.params.id);
+    if (!item) {
+      res.status(404).json({ error: 'Deliverable not found.' });
+      return;
+    }
+    if (!isEmployeeInScope(store, ctx, item.ownerEmployeeId, item.orgUnitId)) {
+      res.status(403).json({ error: 'Forbidden: cannot modify deliverable outside authorized scope.' });
+      return;
+    }
+    const body = (req.body || {}) as Partial<DeliverableItem>;
+    const prevStatus = item.status;
+    if (body.progressPercent !== undefined) item.progressPercent = Math.min(100, Math.max(0, Number(body.progressPercent)));
+    if (body.status) item.status = body.status;
+    if (body.evidenceRef !== undefined) item.evidenceRef = body.evidenceRef.trim() || undefined;
+    item.updatedAtGc = new Date().toISOString();
+    recordAuditEntry(store, req, {
+      actionType: 'Update',
+      entityType: 'DeliverableItem',
+      recordId: item.id,
+      orgUnitId: item.orgUnitId,
+      orgUnitName: item.orgUnitNameEn,
+      previousValues: { status: prevStatus },
+      updatedValues: { status: item.status, progressPercent: item.progressPercent },
+      summary: `Updated deliverable ${item.id} -> ${item.status} (${item.progressPercent}%)`,
+    });
+    res.json(item);
+  });
+
+  router.get('/api/workspace/action-items', bscAccessGuard(store, 'BalancedScorecard', 'Read'), (req, res) => {
+    const ctx = computeEffectiveAuthContext(store, req.header('x-active-user-id'));
+    const scope = String(req.query.scope || 'personal').trim();
+    if (scope === 'team' && !isTeamAuthorized(ctx)) {
+      res.status(403).json({ error: 'Forbidden: Team action items view requires Team authorization.' });
+      return;
+    }
+    const items = store.actionItems.filter((a) => isEmployeeInScope(store, ctx, a.ownerEmployeeId, a.orgUnitId));
+    res.json({ items });
+  });
+
+  router.post('/api/workspace/action-items', bscAccessGuard(store, 'BalancedScorecard', 'Read'), (req, res) => {
+    const ctx = computeEffectiveAuthContext(store, req.header('x-active-user-id'));
+    const emp = store.employees.find((e) => e.id === ctx.user.employeeId) || store.employees[0];
+    const body = (req.body || {}) as Partial<ActionItemRecord>;
+    if (!body.titleEn?.trim() || !body.dueDateGc) {
+      res.status(400).json({ error: 'Action item title and due date are required.' });
+      return;
+    }
+    const item: ActionItemRecord = {
+      id: `ACT-${Date.now()}`,
+      code: body.code?.trim() || `ACT-${String(store.actionItems.length + 101)}`,
+      titleEn: body.titleEn.trim(),
+      sourceType: body.sourceType || 'Objective',
+      sourceRefCode: body.sourceRefCode?.trim() || 'BSC-OP-01',
+      ownerEmployeeId: emp.id,
+      ownerNameEn: emp.fullNameEn,
+      orgUnitId: emp.orgUnitId,
+      orgUnitNameEn: emp.orgUnitNameEn,
+      branchId: emp.branchId,
+      priority: body.priority || 'Medium',
+      dueDateGc: body.dueDateGc,
+      status: body.status || 'Open',
+      updatedAtGc: new Date().toISOString(),
+    };
+    store.actionItems.unshift(item);
+    recordAuditEntry(store, req, {
+      actionType: 'Create',
+      entityType: 'ActionItemRecord',
+      recordId: item.id,
+      orgUnitId: item.orgUnitId,
+      previousValues: null,
+      updatedValues: { titleEn: item.titleEn, priority: item.priority },
+      summary: `Created action item "${item.titleEn}" (${item.priority})`,
+    });
+    res.status(201).json(item);
+  });
+
+  router.put('/api/workspace/action-items/:id', bscAccessGuard(store, 'BalancedScorecard', 'Read'), (req, res) => {
+    const ctx = computeEffectiveAuthContext(store, req.header('x-active-user-id'));
+    const item = store.actionItems.find((a) => a.id === req.params.id);
+    if (!item) {
+      res.status(404).json({ error: 'Action item not found.' });
+      return;
+    }
+    if (!isEmployeeInScope(store, ctx, item.ownerEmployeeId, item.orgUnitId)) {
+      res.status(403).json({ error: 'Forbidden: cannot modify action item outside authorized scope.' });
+      return;
+    }
+    const body = (req.body || {}) as Partial<ActionItemRecord>;
+    if (body.status) item.status = body.status;
+    if (body.priority) item.priority = body.priority;
+    item.updatedAtGc = new Date().toISOString();
+    res.json(item);
+  });
+
+  router.get('/api/workspace/team-summary', teamAccessGuard(store), (req, res) => {
+    const ctx = computeEffectiveAuthContext(store, req.header('x-active-user-id'));
+    const teamEmployees = store.employees
+      .filter((e) => isEmployeeInScope(store, ctx, e.id, e.orgUnitId))
+      .slice(0, 60);
+
+    const members: TeamWorkloadMember[] = teamEmployees.map((emp) => {
+      const empDeliverables = store.deliverables.filter((d) => d.ownerEmployeeId === emp.id);
+      const empActionItems = store.actionItems.filter((a) => a.ownerEmployeeId === emp.id);
+      const assignedDeliverables = empDeliverables.length;
+      const openActionItems = empActionItems.filter((a) => a.status !== 'Completed').length;
+      const overdueCount =
+        empDeliverables.filter((d) => d.status === 'Overdue').length +
+        empActionItems.filter((a) => a.status === 'Overdue').length;
+      const completedRatio =
+        emp.assignedTasksCount > 0
+          ? Number(((emp.completedTasksCount / emp.assignedTasksCount) * 100).toFixed(1))
+          : 92;
+      const load = Math.min(115, Math.round(completedRatio * 0.72 + assignedDeliverables * 12 + openActionItems * 8));
+      return {
+        employeeId: emp.id,
+        employeeCode: emp.employeeCode,
+        fullNameEn: emp.fullNameEn,
+        fullNameAm: emp.fullNameAm,
+        jobTitleEn: emp.jobTitleEn,
+        jobGrade: emp.jobGrade,
+        orgUnitNameEn: emp.orgUnitNameEn,
+        activeObjectivesCount: Math.max(1, store.scorecardObjectives.filter((o) => o.orgUnitId === emp.orgUnitId).length),
+        deliverablesCount: assignedDeliverables,
+        openActionItemsCount: openActionItems,
+        overdueCount,
+        tasksCompleted: emp.completedTasksCount,
+        tasksAssigned: emp.assignedTasksCount,
+        workloadUtilizationPercent: load,
+        latestAppraisalScore: emp.latestAppraisalScore,
+      };
+    });
+
+    res.json({
+      members,
+      summary: {
+        teamSize: members.length,
+        avgAppraisalScore:
+          members.length > 0
+            ? Number((members.reduce((s, m) => s + m.latestAppraisalScore, 0) / members.length).toFixed(1))
+            : 0,
+        avgWorkloadPercent:
+          members.length > 0
+            ? Number((members.reduce((s, m) => s + m.workloadUtilizationPercent, 0) / members.length).toFixed(1))
+            : 0,
+        overloadedCount: members.filter((m) => m.workloadUtilizationPercent >= 98).length,
+      },
+    });
+  });
+
+  router.get('/api/workspace/timeline', monitoringAccessGuard(store), (req, res) => {
+    const ctx = computeEffectiveAuthContext(store, req.header('x-active-user-id'));
+    const events: TimelineEventItem[] = [];
+
+    for (const deliv of store.deliverables) {
+      if (isEmployeeInScope(store, ctx, deliv.ownerEmployeeId, deliv.orgUnitId)) {
+        events.push({
+          id: `TL-D-${deliv.id}`,
+          dateGc: deliv.dueDateGc,
+          category: 'Deliverable',
+          titleEn: `${deliv.titleEn} (${deliv.progressPercent}%)`,
+          titleAm: `${deliv.titleAm} (${deliv.progressPercent}%)`,
+          subtitleEn: `Owner: ${deliv.ownerNameEn} · Objective ${deliv.objectiveCode}`,
+          orgUnitNameEn: deliv.orgUnitNameEn,
+          statusTone: deliv.status === 'Overdue' ? 'danger' : deliv.status === 'Approved' ? 'success' : 'info',
+          targetNav: 'MyDeliverables',
+        });
+      }
+    }
+
+    for (const resItem of store.bscEmployeeResults) {
+      if (ctx.scopeLevel === 'OrganizationWide' || isRecordUnitInScope(ctx, resItem.orgUnitId)) {
+        events.push({
+          id: `TL-R-${resItem.id}`,
+          dateGc: (resItem.complaintResolutionDeadlineGc || resItem.responseDeadlineGc).slice(0, 10),
+          category: 'Escalation',
+          titleEn: `${resItem.employeeNameEn} — ${resItem.complaintStage} (${resItem.overallScore}%)`,
+          titleAm: `${resItem.employeeNameAm} — ${resItem.complaintStage} (${resItem.overallScore}%)`,
+          subtitleEn: `Supervisor: ${resItem.supervisorNameEn} · 2-Working-Day SLA`,
+          orgUnitNameEn: resItem.orgUnitNameEn,
+          statusTone: resItem.complaintStage === 'Escalated' ? 'danger' : resItem.complaintStage === 'WithSupervisor' ? 'warning' : 'success',
+          targetNav: 'MyEscalations',
+        });
+      }
+    }
+
+    for (const pip of store.pipPlans) {
+      if (isEmployeeInScope(store, ctx, pip.employeeId, pip.orgUnitId)) {
+        events.push({
+          id: `TL-P-${pip.id}`,
+          dateGc: pip.slaDeadlineGc.slice(0, 10),
+          category: 'Review',
+          titleEn: `PIP 4-Day SLA: ${pip.employeeNameEn} (${pip.status})`,
+          titleAm: `የPIP 4-ቀን ገደብ: ${pip.employeeNameEn} (${pip.status})`,
+          subtitleEn: `Coach: ${pip.supervisorNameEn} · ${pip.coachingObjective}`,
+          orgUnitNameEn: pip.orgUnitNameEn,
+          statusTone: pip.status === 'PendingAcknowledgement' ? 'warning' : 'success',
+          targetNav: 'TeamReviews',
+        });
+      }
+    }
+
+    for (const del of store.delegations) {
+      if (ctx.scopeLevel === 'OrganizationWide' || isRecordUnitInScope(ctx, del.orgUnitId)) {
+        events.push({
+          id: `TL-DL-${del.id}`,
+          dateGc: del.endDateGc,
+          category: 'Deadline',
+          titleEn: `Acting Delegation: ${del.delegatorNameEn} -> ${del.delegateeNameEn} (${del.status})`,
+          titleAm: `የውክልና ሥልጣን: ${del.delegatorNameEn} -> ${del.delegateeNameEn}`,
+          subtitleEn: `Delegator: ${del.delegatorNameEn} · Scope: ${del.orgUnitNameEn}`,
+          orgUnitNameEn: del.orgUnitNameEn,
+          statusTone: del.status === 'PendingApproval' ? 'warning' : del.status === 'Active' ? 'info' : 'success',
+          targetNav: 'MyDelegations',
+        });
+      }
+    }
+
+    events.sort((a, b) => a.dateGc.localeCompare(b.dateGc));
+    res.json({ events });
+  });
+
+  router.get('/api/workspace/compliance', monitoringAccessGuard(store), (req, res) => {
+    const ctx = computeEffectiveAuthContext(store, req.header('x-active-user-id'));
+    const unitName = ctx.user.scopedOrgUnitNames[0] || ctx.user.branchNameEn || 'Scoped Organizational Unit';
+    const scopedObjs = store.scorecardObjectives.filter((o) => isRecordUnitInScope(ctx, o.orgUnitId));
+    const scopedSubs = store.kpiTrackingSubmissions.filter((s) => isRecordUnitInScope(ctx, s.orgUnitId));
+    const withEvidence = scopedSubs.filter((s) => Boolean(s.evidenceFileName)).length;
+    const evidenceCoverage = scopedSubs.length > 0 ? Math.round((withEvidence / scopedSubs.length) * 100) : 100;
+
+    const totalWeightSum = store.perspectiveWeights.reduce((s, p) => s + p.defaultWeightPercent, 0);
+    const scopedPips = store.pipPlans.filter((p) => isEmployeeInScope(store, ctx, p.employeeId, p.orgUnitId));
+    const overduePips = scopedPips.filter((p) => p.status === 'PendingAcknowledgement' && new Date(p.slaDeadlineGc).getTime() < Date.now()).length;
+
+    const scopedResults = store.bscEmployeeResults.filter((r) => ctx.scopeLevel === 'OrganizationWide' || isRecordUnitInScope(ctx, r.orgUnitId));
+    const escalatedBsc = scopedResults.filter((r) => r.complaintStage === 'Escalated').length;
+
+    const scopedDelivs = store.deliverables.filter((d) => isEmployeeInScope(store, ctx, d.ownerEmployeeId, d.orgUnitId));
+    const onTimeDelivs = scopedDelivs.filter((d) => d.status !== 'Overdue').length;
+    const delivOnTimePct = scopedDelivs.length > 0 ? Math.round((onTimeDelivs / scopedDelivs.length) * 100) : 100;
+
+    const dueSoon = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
+
+    const checks: ComplianceCheckItem[] = [
+      {
+        id: 'CMP-01',
+        controlCode: 'BSC-WGT-100',
+        domainEn: 'Strategy',
+        requirementEn: '4-Perspective BSC Weight Integrity (20/30/35/15 = 100%)',
+        orgUnitNameEn: unitName,
+        compliancePercent: Math.abs(totalWeightSum - 100) < 0.01 ? 100 : 0,
+        status: Math.abs(totalWeightSum - 100) < 0.01 ? 'Compliant' : 'NonCompliant',
+        dueDateGc: dueSoon,
+        remediationEn: `Configured enterprise perspective total is ${totalWeightSum}% across ${scopedObjs.length} scoped objectives.`,
+        targetNav: 'MyWeightings',
+      },
+      {
+        id: 'CMP-02',
+        controlCode: 'KPI-EVD-80',
+        domainEn: 'Evidence',
+        requirementEn: 'KPI Quarterly Evidence Vault Coverage',
+        orgUnitNameEn: unitName,
+        compliancePercent: evidenceCoverage,
+        status: evidenceCoverage >= 80 ? 'Compliant' : 'AttentionRequired',
+        dueDateGc: dueSoon,
+        remediationEn: `${withEvidence} of ${scopedSubs.length} KPI actual submissions include verified supporting artifacts.`,
+        targetNav: 'MyEvidenceVault',
+      },
+      {
+        id: 'CMP-03',
+        controlCode: 'BSC-SLA-2D',
+        domainEn: 'SLA Governance',
+        requirementEn: '2-Working-Day BSC Result Complaint SLA',
+        orgUnitNameEn: unitName,
+        compliancePercent: escalatedBsc === 0 ? 100 : Math.max(60, 100 - escalatedBsc * 15),
+        status: escalatedBsc === 0 ? 'Compliant' : 'AttentionRequired',
+        dueDateGc: dueSoon,
+        remediationEn: `${escalatedBsc} case(s) escalated beyond supervisor window across ${scopedResults.length} scoped result evaluations.`,
+        targetNav: 'MyEscalations',
+      },
+      {
+        id: 'CMP-04',
+        controlCode: 'PIP-SLA-4D',
+        domainEn: 'SLA Governance',
+        requirementEn: '4-Working-Day PIP Acknowledgment SLA',
+        orgUnitNameEn: unitName,
+        compliancePercent: overduePips === 0 ? 100 : 65,
+        status: overduePips === 0 ? 'Compliant' : 'NonCompliant',
+        dueDateGc: dueSoon,
+        remediationEn: `${overduePips} overdue PIP acknowledgment(s) across ${scopedPips.length} scoped coaching plans.`,
+        targetNav: 'MyTimeline',
+      },
+      {
+        id: 'CMP-05',
+        controlCode: 'DLV-OTD-80',
+        domainEn: 'Execution',
+        requirementEn: 'Execution Deliverables On-Time Adherence',
+        orgUnitNameEn: unitName,
+        compliancePercent: delivOnTimePct,
+        status: delivOnTimePct >= 80 ? 'Compliant' : 'AttentionRequired',
+        dueDateGc: dueSoon,
+        remediationEn: `${onTimeDelivs} of ${scopedDelivs.length} assigned deliverables are on schedule or completed.`,
+        targetNav: 'MyDeliverables',
+      },
+    ];
+
+    const overallScore = Math.round(checks.reduce((s, c) => s + c.compliancePercent, 0) / checks.length);
+    res.json({ checks, overallScore });
   });
 
   return { router, store };

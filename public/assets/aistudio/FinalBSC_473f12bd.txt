@@ -1,0 +1,386 @@
+# AI DEVELOPMENT INSTRUCTION: INTEGRATE ENTERPRISE BSC NAVIGATION & FUNCTIONAL MODULES
+
+## 1. OBJECTIVE
+
+Act as a Senior Enterprise Software Architect, UI/UX Designer, and ASP.NET Core / DevExpress Developer.
+
+Analyze the existing Enterprise Balanced Scorecard (BSC) repository and integrate the following five functional navigation groups into the existing application.
+
+The objective is to establish a modern, intuitive, role-aware, and permission-driven BSC workspace that enables employees, team leaders, department managers, directors, and executives to manage their strategic objectives, KPIs, initiatives, execution activities, collaboration, compliance, and performance analytics.
+
+**IMPORTANT:** This is an integration and enhancement task, NOT a request to develop a new BSC application from scratch.
+
+Before making changes:
+- Inspect the existing repository, architecture, modules, entities, services, database schema, navigation system, authentication, authorization, and UI components.
+- Identify existing implementations, partially implemented features, and missing functionality.
+- Reuse existing features wherever possible.
+- Avoid creating duplicate modules, entities, services, pages, or business logic.
+- Preserve all existing working functionality.
+
+---
+
+## 2. REQUIRED ENTERPRISE NAVIGATION STRUCTURE
+
+Integrate the following navigation structure into the existing application.
+
+### GROUP 1 — STRATEGY & PLANNING
+Visibility: ALL AUTHENTICATED USERS
+
+- My Objectives
+- My KPIs
+- My Initiatives
+- My Strategy Map
+- My Targets & Thresholds
+- My Weightings
+- My Alignment
+
+### GROUP 2 — EXECUTION & WORKFLOW
+Visibility: ALL AUTHENTICATED USERS
+
+- My Deliverables
+- My Approvals
+- My Reviews
+- My Delegations
+- My Action Items
+- My Evidence Vault
+
+### GROUP 3 — COLLABORATION & PEOPLE
+Visibility: TEAM USERS ONLY
+
+**My Team**
+- Team Objectives
+- Team KPIs
+- Team Reviews
+- Team Workload
+- Team Recognition
+- Team Development
+
+### GROUP 4 — MONITORING & COMPLIANCE
+Visibility: TEAM USERS ONLY
+
+- My Timeline
+- My Escalations
+- My Notifications
+- My Audit Trail
+- My Compliance Status
+- My Risk Register
+
+### GROUP 5 — INSIGHTS & ANALYTICS
+Visibility: PERMISSION-GATED
+
+- My Dashboard
+- My Performance Trends
+- My Benchmarks
+- My Reports
+- My Forecasts
+
+---
+
+## 3. ROLE-BASED NAVIGATION AND ACCESS CONTROL
+
+Implement dynamic navigation visibility based on the authenticated user's organizational position, assigned roles, permissions, and organizational scope.
+
+Support the enterprise organizational hierarchy:
+
+General Director → Deputy General Directors → Directorate Directors → Department Heads → Team Leaders → Junior Officers.
+
+The system must also support the Head Office and all 19 EPSS branches.
+
+### Visibility rules
+
+1. Group 1 and Group 2 must be accessible to all authenticated users, with data restricted to their authorized personal and organizational scope.
+2. Group 3 must only be visible to users with valid team-management or team-membership permissions.
+3. Group 4 must be visible to authorized team users and management roles.
+4. Group 5 must be dynamically displayed according to explicitly assigned analytics permissions.
+
+**Security requirements:**
+- Navigation visibility must never be treated as the security enforcement mechanism.
+- Enforce authorization on controllers, endpoints, application services, queries, and commands.
+- Implement row-level and organizational-scope authorization.
+- Prevent users from accessing another employee's confidential performance records without authorization.
+- Support delegated access with explicit scope and expiration.
+- Ensure executives can access consolidated organizational performance according to their assigned authority.
+- Enforce branch-level isolation where applicable.
+
+---
+
+## 4. FUNCTIONAL IMPLEMENTATION REQUIREMENTS
+
+Do not create empty navigation pages. Every menu item must connect to an existing functional module or a properly implemented feature.
+
+For each menu item:
+
+- Inspect whether the feature already exists.
+- Map it to the appropriate existing entity, service, API, and UI.
+- Reuse existing components.
+- Implement missing business logic only where necessary.
+- Provide appropriate list, detail, create, edit, and workflow interfaces according to the feature's purpose.
+- Implement loading, empty, validation, success, and error states.
+- Provide meaningful search, filtering, sorting, and pagination.
+- Integrate relevant audit logging.
+
+### Group 1: Strategy & Planning
+
+Ensure employees can view and manage their assigned strategic responsibilities.
+
+- My Objectives: View assigned objectives, descriptions, strategic ownership, alignment, and progress.
+- My KPIs: View KPI definitions, measurement formulas, actual values, targets, and performance status.
+- My Initiatives: Track assigned strategic initiatives, milestones, deliverables, and implementation progress.
+- My Strategy Map: Visualize strategic objectives and their cause-and-effect relationships across BSC perspectives.
+- My Targets & Thresholds: Display approved targets, minimum thresholds, warning levels, and achievement criteria.
+- My Weightings: Display approved KPI and objective weightings, including their contribution to overall performance.
+- My Alignment: Show vertical and horizontal alignment between individual, team, department, directorate, branch, and organizational objectives.
+
+### Group 2: Execution & Workflow
+
+Implement execution-oriented functionality.
+
+- My Deliverables: Track assigned deliverables, due dates, expected results, and submission status.
+- My Approvals: Display pending approvals, approval history, comments, and decision actions.
+- My Reviews: Manage performance reviews, review cycles, feedback, and evaluation records.
+- My Delegations: View and manage authorized task or responsibility delegations.
+- My Action Items: Track corrective actions, follow-ups, owners, priorities, and deadlines.
+- My Evidence Vault: Securely upload, classify, search, and associate supporting documents with objectives, KPIs, initiatives, and performance submissions.
+
+### Group 3: Collaboration & People
+
+Provide team-management functionality for authorized users.
+
+- Team Objectives: Monitor objectives assigned to team members.
+- Team KPIs: Compare team KPI achievement and identify underperforming indicators.
+- Team Reviews: Conduct, review, and approve employee performance assessments.
+- Team Workload: Visualize employee task distribution, outstanding assignments, and capacity.
+- Team Recognition: Record and manage employee achievements and recognition.
+- Team Development: Track training needs, competency gaps, development plans, and improvement activities.
+
+### Group 4: Monitoring & Compliance
+
+Implement monitoring, accountability, and governance capabilities.
+
+- My Timeline: Display chronological objectives, milestones, submissions, reviews, and deadlines.
+- My Escalations: Track overdue deliverables, unresolved approvals, performance exceptions, and escalation history.
+- My Notifications: Provide configurable in-app notifications for assignments, deadlines, approvals, and performance alerts.
+- My Audit Trail: Display authorized records of important activities, changes, submissions, and decisions.
+- My Compliance Status: Track compliance with approved performance requirements, reporting deadlines, and organizational policies.
+- My Risk Register: Identify, assess, assign, monitor, and mitigate performance-related risks.
+
+### Group 5: Insights & Analytics
+
+Implement permission-controlled analytical capabilities.
+
+- My Dashboard: Display personalized performance summaries, objectives, KPI achievement, pending activities, and alerts.
+- My Performance Trends: Visualize historical performance and achievement patterns.
+- My Benchmarks: Compare performance against approved organizational, departmental, branch, or team benchmarks.
+- My Reports: Generate filtered, printable, and exportable performance reports.
+- My Forecasts: Project expected KPI and objective achievement using available historical and current performance data.
+
+---
+
+## 5. ENTERPRISE BSC BUSINESS LOGIC
+
+Ensure the new navigation integrates with the existing BSC performance management engine.
+
+Support the following capabilities:
+
+1. Five standard BSC perspectives:
+   - Financial
+   - Customer / Stakeholder
+   - Internal Business Processes
+   - Learning & Growth
+
+   Preserve the repository's existing approved perspective configuration if it differs from this standard.
+
+2. Cascading strategic objectives from General Director to individual employees.
+
+3. Cascading KPIs and targets with traceable parent-child alignment.
+
+4. Weighted KPI and objective scoring.
+
+5. Automatic performance calculations based on approved formulas.
+
+6. Actual versus target comparisons.
+
+7. Milestone and initiative progress tracking.
+
+8. Period-based performance evaluations.
+
+9. Performance scoring with configurable achievement thresholds.
+
+10. Historical performance tracking and reporting.
+
+11. Approval workflows and controlled performance adjustments.
+
+12. Branch-level and organization-wide consolidated reporting.
+
+Ensure that individual performance contributes correctly to team, department, directorate, branch, and organizational performance according to the existing BSC calculation rules.
+
+Do not introduce new scoring formulas or modify approved business rules without first identifying and documenting the existing implementation.
+
+---
+
+## 6. UI/UX DESIGN REQUIREMENTS
+
+Create a professional, modern enterprise navigation experience.
+
+### Navigation design
+
+- Use five clearly separated navigation groups.
+- Use consistent Lucide icons.
+- Use collapsible and expandable navigation sections.
+- Highlight the active navigation item.
+- Support responsive desktop, tablet, and mobile layouts.
+- Display notification badges for pending approvals, overdue tasks, and important alerts where appropriate.
+- Avoid excessive navigation depth.
+- Use clear, professional naming conventions.
+- Maintain consistent spacing, typography, and visual hierarchy.
+
+### User experience
+
+The interface should provide:
+- Personalized user workspace.
+- Context-aware page titles and breadcrumbs.
+- Global search where supported by existing application architecture.
+- Quick access to frequently used functions.
+- Consistent data grids and forms.
+- Interactive charts and KPI visualizations.
+- Contextual action menus.
+- Accessible color contrast.
+- Consistent status indicators.
+
+Use DevExpress 26.1 components and supported APIs where the existing project uses DevExpress.
+
+Do not introduce unsupported component properties, obsolete APIs, or unnecessary third-party UI libraries.
+
+---
+
+## 7. DASHBOARD INTEGRATION
+
+Integrate the navigation with the existing BSC dashboard.
+
+The dashboard must reflect the user's organizational role and permissions.
+
+Recommended dashboard indicators:
+
+- Total assigned objectives.
+- Overall objective achievement.
+- KPI achievement percentage.
+- Active initiatives.
+- Pending deliverables.
+- Overdue action items.
+- Pending approvals.
+- Upcoming performance reviews.
+- Team performance summary, where authorized.
+- Organizational alignment status.
+- Performance trends.
+
+Use interactive charts, progress indicators, summary cards, and drill-down navigation.
+
+All dashboard figures must be calculated from actual authorized application data rather than hardcoded demonstration values.
+
+---
+
+## 8. ARCHITECTURE AND CODE QUALITY
+
+Preserve the repository's existing architectural conventions.
+
+If the project follows Clean Architecture, maintain clear separation between:
+
+- Domain
+- Application
+- Infrastructure
+- Presentation
+
+Ensure the implementation follows the established CQRS, repository, dependency injection, validation, and authorization patterns where applicable.
+
+Requirements:
+- Reuse existing domain entities.
+- Avoid duplicate database tables.
+- Maintain backward compatibility.
+- Use database migrations only when required.
+- Preserve existing API contracts unless changes are necessary and documented.
+- Implement server-side pagination and filtering for large datasets.
+- Optimize queries for more than 10,000 employees.
+- Support multiple branches and organizational units.
+- Maintain auditability and data integrity.
+- Avoid unnecessary database calls and N+1 query problems.
+
+---
+
+## 9. IMPLEMENTATION AND VALIDATION PROCESS
+
+Follow these phases sequentially.
+
+**Phase 1 — Repository Assessment**
+- Inspect existing modules and navigation.
+- Identify implemented and partially implemented functionality.
+- Map all 30 navigation entries to existing features.
+- Identify missing permissions and organizational relationships.
+- Produce a gap analysis.
+
+**Phase 2 — Navigation Architecture**
+- Implement the five navigation groups.
+- Configure role-based and permission-based visibility.
+- Integrate organizational scope filtering.
+- Ensure all existing navigation remains functional.
+
+**Phase 3 — Functional Integration**
+- Connect existing pages and services.
+- Implement missing features.
+- Integrate workflows, KPI calculations, and dashboards.
+- Implement necessary data access and authorization changes.
+
+**Phase 4 — UI/UX Enhancement**
+- Apply a consistent enterprise design.
+- Integrate DevExpress 26.1 components.
+- Ensure responsive layouts.
+- Verify navigation consistency and usability.
+
+**Phase 5 — Testing and Verification**
+Test the following scenarios:
+
+- General Director access.
+- Deputy General Director access.
+- Directorate Director access.
+- Department Head access.
+- Team Leader access.
+- Junior Officer access.
+- Branch-level user access.
+- Users without team-management permissions.
+- Users without analytics permissions.
+- Delegated users.
+- Unauthorized cross-branch data access.
+
+Verify that navigation visibility and backend authorization produce consistent results.
+
+---
+
+## 10. FINAL DELIVERABLES
+
+After implementation, provide:
+
+1. Repository assessment and existing-feature mapping.
+2. Final five-group navigation structure.
+3. Mapping of all 30 menu entries to their implementation.
+4. List of newly implemented and reused features.
+5. Role and permission matrix.
+6. Database changes and migrations.
+7. Updated UI components and navigation configuration.
+8. Security and organizational-scope validation results.
+9. Build and test results.
+10. Outstanding gaps and recommended improvements.
+
+### CRITICAL DEVELOPMENT RULES
+
+- Do not rebuild the existing BSC system.
+- Do not remove or break existing functionality.
+- Do not create duplicate features.
+- Do not expose unauthorized organizational data.
+- Do not use hardcoded dashboard values.
+- Do not create nonfunctional placeholder pages.
+- Do not change existing KPI scoring logic without approval.
+- Do not start a new application or replace the existing architecture.
+- Do not report a feature as completed unless its implementation and relevant tests have been verified.
+
+**FINAL EXPECTATION:**
+
+Transform the existing BSC application into a unified, role-aware Enterprise Performance Management workspace where every employee can manage personal strategic responsibilities, authorized team leaders can manage their teams, and executives can monitor organizational performance through a consistent, secure, and integrated five-group navigation experience.

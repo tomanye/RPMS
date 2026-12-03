@@ -3,24 +3,72 @@ export type CalendarMode = 'EC' | 'EC_GC' | 'GC';
 
 export type AdminModuleKey =
   | 'BalancedScorecard'
-  | 'ResultAcceptance'
+  | 'StrategyMaps'
   | 'Cascading'
+  | 'KpiTracking'
+  | 'InitiativesRisks'
+  | 'PlanImport'
+  | 'Appraisals'
+  | 'ResultAcceptance'
+  | 'ContinuousReview'
+  | 'Pip'
+  | 'Feedback360'
+  | 'CandidatePromotion'
+  | 'BscEligibility'
+  | 'AnalyticsInsights'
   | 'OrgStructure'
   | 'MiniHrm'
-  | 'JobTitle'
+  | 'Branch'
   | 'Department'
   | 'Team'
-  | 'Branch'
-  | 'CandidatePromotion'
-  | 'Delegation'
+  | 'JobTitle'
+  | 'ApprovalHub'
+  | 'EngagementHub'
   | 'Governance'
-  | 'Settings'
-  | 'BscEligibility'
-  | 'PlanImport'
+  | 'Delegation'
   | 'Account'
+  | 'PlatformOps'
+  | 'Settings'
   | 'Audit';
 
-export type AdminNavKey = 'Overview' | AdminModuleKey;
+export type WorkspaceNavKey =
+  // Group 1 — Strategy & Planning
+  | 'MyObjectives'
+  | 'MyKpis'
+  | 'MyInitiatives'
+  | 'MyStrategyMap'
+  | 'MyTargetsThresholds'
+  | 'MyWeightings'
+  | 'MyAlignment'
+  // Group 2 — Execution & Workflow
+  | 'MyDeliverables'
+  | 'MyApprovals'
+  | 'MyReviews'
+  | 'MyDelegations'
+  | 'MyActionItems'
+  | 'MyEvidenceVault'
+  // Group 3 — Collaboration & People (Team Users Only)
+  | 'TeamObjectives'
+  | 'TeamKpis'
+  | 'TeamReviews'
+  | 'TeamWorkload'
+  | 'TeamRecognition'
+  | 'TeamDevelopment'
+  // Group 4 — Monitoring & Compliance (Team Users Only)
+  | 'MyTimeline'
+  | 'MyEscalations'
+  | 'MyNotifications'
+  | 'MyAuditTrail'
+  | 'MyComplianceStatus'
+  | 'MyRiskRegister'
+  // Group 5 — Insights & Analytics (Permission-Gated)
+  | 'MyDashboard'
+  | 'MyPerformanceTrends'
+  | 'MyBenchmarks'
+  | 'MyReports'
+  | 'MyForecasts';
+
+export type AdminNavKey = 'Overview' | AdminModuleKey | WorkspaceNavKey;
 
 export type PermissionAction =
   | 'Create'
@@ -268,6 +316,28 @@ export interface UserAccount {
   branchNameEn: string;
 }
 
+export interface WorkspaceCapabilities {
+  isTeamUser: boolean;
+  hasMonitoringAccess: boolean;
+  hasAnalyticsAccess: boolean;
+  hasAdminAccess: boolean;
+  canApproveWorkflows: boolean;
+  canDelegate: boolean;
+  employeeId: string;
+  branchId: string;
+  branchNameEn: string;
+  orgUnitId: string;
+  orgUnitNameEn: string;
+}
+
+export interface WorkspaceNotificationBadges {
+  pendingApprovals: number;
+  overdueItems: number;
+  activeEscalations: number;
+  unreadNotifications: number;
+  pendingReviews: number;
+}
+
 export interface PermissionsJsonPayload {
   userId: string;
   username: string;
@@ -284,6 +354,8 @@ export interface PermissionsJsonPayload {
     orgUnitName: string;
     expiresAtGc: string;
   }[];
+  capabilities?: WorkspaceCapabilities;
+  workspaceBadges?: WorkspaceNotificationBadges;
   refreshedAtGc: string;
 }
 
@@ -698,6 +770,27 @@ export interface ExecutiveDashboardPayload {
     activeDelegationsCount: number;
     hasPip: boolean;
   };
+  bscWorkspaceMetrics?: {
+    totalAssignedObjectives: number;
+    overallObjectiveAchievement: number;
+    kpiAchievementPercent: number;
+    activeInitiatives: number;
+    pendingDeliverables: number;
+    overdueActionItems: number;
+    pendingApprovals: number;
+    upcomingReviews: number;
+    alignmentStatusPercent: number;
+    performanceTrendSeries: { quarter: string; actualScore: number; targetScore: number }[];
+    teamPerformanceSummary?: {
+      teamNameEn: string;
+      memberCount: number;
+      avgAppraisalScore: number;
+      avgObjectiveAchievement: number;
+      onTrackCount: number;
+      atRiskCount: number;
+      pendingTeamApprovals: number;
+    };
+  };
   filterOptions: {
     branches: { id: string; code: string; nameEn: string; nameAm: string }[];
     orgUnits: { id: string; code: string; nameEn: string; nameAm: string; tier: OrgTierLevel }[];
@@ -860,3 +953,453 @@ export interface NotificationCenterItem {
   read: boolean;
   metaLabel?: string;
 }
+
+// =========================================================================
+// Repository-Aligned BSC, Evaluation, Continuous Review, Analytics & Ops
+// =========================================================================
+
+export interface StrategyMap {
+  id: string;
+  code: string;
+  titleEn: string;
+  titleAm: string;
+  periodId: string;
+  orgUnitId: string;
+  orgUnitNameEn: string;
+  descriptionEn: string;
+  status: 'Draft' | 'Active' | 'Archived';
+  perspectiveWeights: Record<BscPerspective, number>;
+  updatedAtGc: string;
+}
+
+export interface CauseEffectLink {
+  id: string;
+  strategyMapId: string;
+  sourceObjectiveId: string;
+  sourceObjectiveCode: string;
+  sourcePerspective: BscPerspective;
+  targetObjectiveId: string;
+  targetObjectiveCode: string;
+  targetPerspective: BscPerspective;
+  hypothesisEn: string;
+}
+
+export interface KpiTrackingSubmission {
+  id: string;
+  objectiveId: string;
+  kpiCode: string;
+  kpiNameEn: string;
+  orgUnitId: string;
+  orgUnitNameEn: string;
+  quarter: 'Q1' | 'Q2' | 'Q3' | 'Q4';
+  targetValue: number;
+  actualValue: number;
+  achievementPercent: number;
+  ratingScore: number;
+  status: 'Submitted' | 'Approved' | 'Rejected';
+  evidenceFileName?: string;
+  submittedBy: string;
+  submittedAtGc: string;
+  reviewedBy?: string;
+  reviewRemarks?: string;
+}
+
+export interface InitiativeActionPlan {
+  id: string;
+  titleEn: string;
+  ownerNameEn: string;
+  dueDateGc: string;
+  status: 'Planned' | 'InProgress' | 'Completed';
+}
+
+export interface StrategicInitiative {
+  id: string;
+  code: string;
+  titleEn: string;
+  titleAm: string;
+  objectiveId: string;
+  objectiveCode: string;
+  orgUnitId: string;
+  orgUnitNameEn: string;
+  ownerNameEn: string;
+  budgetEtb: number;
+  progressPercent: number;
+  startDateGc: string;
+  endDateGc: string;
+  approvalStatus: 'PendingApproval' | 'Approved' | 'Rejected';
+  actionPlans: InitiativeActionPlan[];
+}
+
+export interface StrategicRisk {
+  id: string;
+  code: string;
+  titleEn: string;
+  objectiveId: string;
+  objectiveCode: string;
+  orgUnitId: string;
+  orgUnitNameEn: string;
+  likelihood: 1 | 2 | 3 | 4 | 5;
+  impact: 1 | 2 | 3 | 4 | 5;
+  riskScore: number;
+  mitigationPlanEn: string;
+  ownerNameEn: string;
+  status: 'Open' | 'Mitigating' | 'Closed';
+  updatedAtGc: string;
+}
+
+export interface EmployeeAppraisal {
+  id: string;
+  employeeId: string;
+  employeeCode: string;
+  employeeNameEn: string;
+  employeeNameAm: string;
+  orgUnitId: string;
+  orgUnitNameEn: string;
+  periodId: string;
+  periodCode: string;
+  kpiScorePercent: number;
+  competencyScorePercent: number;
+  finalScorePercent: number;
+  ratingBand: 'Top20' | 'Core70' | 'Bottom10';
+  supervisorRemarks: string;
+  evaluatorName: string;
+  secondLineApproverName?: string;
+  status: 'Evaluated' | 'SecondLineApproved' | 'RevertedByHr';
+  evaluatedAtGc: string;
+}
+
+export interface PipPlan {
+  id: string;
+  employeeId: string;
+  employeeCode: string;
+  employeeNameEn: string;
+  orgUnitId: string;
+  orgUnitNameEn: string;
+  supervisorNameEn: string;
+  periodLabel: string;
+  deficiencySummary: string;
+  coachingObjective: string;
+  slaDeadlineGc: string;
+  acknowledgedAtGc?: string;
+  status: 'PendingAcknowledgement' | 'Acknowledged' | 'Completed' | 'Escalated';
+  createdAtGc: string;
+}
+
+export interface Feedback360Cycle {
+  id: string;
+  titleEn: string;
+  periodCode: string;
+  subjectEmployeeId: string;
+  subjectEmployeeNameEn: string;
+  orgUnitNameEn: string;
+  dueDateGc: string;
+  status: 'Active' | 'Closed';
+  responsesCount: number;
+  avgRating: number;
+}
+
+export interface Feedback360Response {
+  id: string;
+  cycleId: string;
+  raterRole: 'Self' | 'Supervisor' | 'Peer' | 'Subordinate';
+  leadershipScore: number;
+  collaborationScore: number;
+  executionScore: number;
+  strengthsComment: string;
+  improvementComment: string;
+  submittedAtGc: string;
+}
+
+export interface EpdmsMonthlyCheckIn {
+  id: string;
+  employeeId: string;
+  employeeNameEn: string;
+  orgUnitNameEn: string;
+  monthLabel: string;
+  keyDeliverablesEn: string;
+  coachingFeedbackEn: string;
+  progressPercent: number;
+  signedByEmployee: boolean;
+  signedBySupervisor: boolean;
+  recordedAtGc: string;
+}
+
+export interface OneOnOneCheckIn {
+  id: string;
+  employeeId: string;
+  employeeNameEn: string;
+  managerNameEn: string;
+  topicEn: string;
+  employeeNotes: string;
+  managerResponse?: string;
+  status: 'Open' | 'Responded' | 'Closed';
+  scheduledDateGc: string;
+}
+
+export interface IndividualDevelopmentPlan {
+  id: string;
+  employeeId: string;
+  employeeNameEn: string;
+  competencyTargetEn: string;
+  actionPlanEn: string;
+  targetDateGc: string;
+  progressPercent: number;
+  status: 'Draft' | 'Active' | 'Completed' | 'Cancelled';
+}
+
+export interface CompetencyDefinition {
+  id: string;
+  code: string;
+  nameEn: string;
+  nameAm: string;
+  category: 'Core' | 'Leadership' | 'Technical';
+  requiredLevel: number;
+  avgEmployeeLevel: number;
+}
+
+export interface PeerRecognition {
+  id: string;
+  recipientEmployeeId: string;
+  recipientNameEn: string;
+  senderNameEn: string;
+  badgeValue: string;
+  messageEn: string;
+  givenAtGc: string;
+}
+
+export interface CalibrationSession {
+  id: string;
+  titleEn: string;
+  orgUnitNameEn: string;
+  periodCode: string;
+  facilitatorName: string;
+  participantsCount: number;
+  adjustmentsCount: number;
+  status: 'Planned' | 'InProgress' | 'Completed';
+  scheduledDateGc: string;
+}
+
+export interface SavedReportTemplate {
+  id: string;
+  nameEn: string;
+  reportType: 'EnterpriseScorecard' | 'BranchLeague' | 'CalibrationDistribution' | 'AppraisalSummary';
+  scopeLabel: string;
+  scheduleFrequency: 'OnDemand' | 'Weekly' | 'Monthly' | 'Quarterly';
+  lastRunAtGc: string;
+  createdBy: string;
+}
+
+export interface BranchRegion {
+  id: string;
+  code: string;
+  nameEn: string;
+  nameAm: string;
+  coordinatorName: string;
+  branchCount: number;
+}
+
+export interface BranchZone {
+  id: string;
+  regionId: string;
+  regionNameEn: string;
+  code: string;
+  nameEn: string;
+  zoneManagerName: string;
+}
+
+export interface ApprovalTaskItem {
+  id: string;
+  entityType: 'StrategicPlan' | 'Objective' | 'KpiActual' | 'Initiative' | 'Appraisal' | 'Delegation';
+  referenceCode: string;
+  titleEn: string;
+  orgUnitNameEn: string;
+  requestedBy: string;
+  assignedToRole: string;
+  submittedAtGc: string;
+  slaDueAtGc: string;
+  status: 'Pending' | 'Approved' | 'Rejected' | 'Delegated' | 'Cancelled';
+  remarks?: string;
+}
+
+export interface EvidenceDocument {
+  id: string;
+  documentCode: string;
+  titleEn: string;
+  kpiCode: string;
+  orgUnitNameEn: string;
+  versionNumber: number;
+  uploadedBy: string;
+  uploadedAtGc: string;
+  checkedOutBy: string | null;
+  legalHold: boolean;
+  retentionYears: number;
+  status: 'Active' | 'CheckedOut' | 'LegalHold' | 'Disposed';
+}
+
+export interface AccessReviewCampaign {
+  id: string;
+  campaignName: string;
+  scopeLabel: string;
+  reviewerName: string;
+  reviewedCount: number;
+  totalAccounts: number;
+  status: 'Open' | 'Completed';
+  dueDateGc: string;
+}
+
+export interface DiscussionThread {
+  id: string;
+  subjectType: 'Objective' | 'KPI' | 'Appraisal' | 'Initiative';
+  subjectCode: string;
+  subjectTitleEn: string;
+  locked: boolean;
+  comments: {
+    id: string;
+    authorName: string;
+    authorRole: string;
+    body: string;
+    timestampGc: string;
+  }[];
+}
+
+export interface NotificationPreference {
+  eventKey: string;
+  labelEn: string;
+  inAppEnabled: boolean;
+  emailEnabled: boolean;
+  digestMode: 'Immediate' | 'Daily' | 'Weekly';
+}
+
+export interface NotificationTemplate {
+  id: string;
+  code: string;
+  channel: 'InApp' | 'Email';
+  subjectEn: string;
+  bodyTemplateEn: string;
+  updatedAtGc: string;
+}
+
+export interface FeatureFlagItem {
+  key: string;
+  labelEn: string;
+  descriptionEn: string;
+  enabled: boolean;
+  updatedBy: string;
+  updatedAtGc: string;
+}
+
+export interface ApiClientItem {
+  id: string;
+  clientName: string;
+  clientKeyPrefix: string;
+  scopes: string[];
+  active: boolean;
+  createdAtGc: string;
+}
+
+export interface OutboxMessageItem {
+  id: string;
+  eventType: string;
+  aggregateId: string;
+  status: 'Processed' | 'Pending' | 'Failed';
+  attempts: number;
+  createdAtGc: string;
+}
+
+export interface TenantItem {
+  id: string;
+  code: string;
+  nameEn: string;
+  nameAm: string;
+  hostDomain: string;
+  activeUsers: number;
+  status: 'Active' | 'Archived';
+  createdAtGc: string;
+}
+
+// =========================================================================
+// 5-Group Enterprise BSC Workspace Execution, Workload & Compliance Types
+// =========================================================================
+
+export interface DeliverableItem {
+  id: string;
+  code: string;
+  titleEn: string;
+  titleAm: string;
+  objectiveId: string;
+  objectiveCode: string;
+  ownerEmployeeId: string;
+  ownerNameEn: string;
+  orgUnitId: string;
+  orgUnitNameEn: string;
+  branchId: string;
+  quarter: 'Q1' | 'Q2' | 'Q3' | 'Q4';
+  dueDateGc: string;
+  progressPercent: number;
+  status: 'Planned' | 'InProgress' | 'Submitted' | 'Approved' | 'Overdue';
+  evidenceRef?: string;
+  updatedAtGc: string;
+}
+
+export interface ActionItemRecord {
+  id: string;
+  code: string;
+  titleEn: string;
+  sourceType: 'Objective' | 'Initiative' | 'Review' | 'PIP' | 'Compliance';
+  sourceRefCode: string;
+  ownerEmployeeId: string;
+  ownerNameEn: string;
+  orgUnitId: string;
+  orgUnitNameEn: string;
+  branchId: string;
+  priority: 'High' | 'Medium' | 'Low';
+  dueDateGc: string;
+  status: 'Open' | 'InProgress' | 'Completed' | 'Overdue';
+  notes?: string;
+  updatedAtGc: string;
+}
+
+export interface TimelineEventItem {
+  id: string;
+  dateGc: string;
+  category: 'Milestone' | 'Deadline' | 'Review' | 'Escalation' | 'Deliverable';
+  titleEn: string;
+  titleAm: string;
+  subtitleEn: string;
+  orgUnitNameEn: string;
+  statusTone: 'success' | 'warning' | 'danger' | 'info' | 'neutral';
+  targetNav: AdminNavKey;
+}
+
+export interface ComplianceCheckItem {
+  id: string;
+  controlCode: string;
+  domainEn: string;
+  requirementEn: string;
+  orgUnitNameEn: string;
+  compliancePercent: number;
+  status: 'Compliant' | 'AttentionRequired' | 'NonCompliant';
+  dueDateGc: string;
+  remediationEn: string;
+  targetNav: AdminNavKey;
+}
+
+export interface TeamWorkloadMember {
+  employeeId: string;
+  employeeCode: string;
+  fullNameEn: string;
+  fullNameAm: string;
+  jobTitleEn: string;
+  jobGrade: string;
+  orgUnitNameEn: string;
+  activeObjectivesCount: number;
+  deliverablesCount: number;
+  openActionItemsCount: number;
+  overdueCount: number;
+  tasksCompleted: number;
+  tasksAssigned: number;
+  workloadUtilizationPercent: number;
+  latestAppraisalScore: number;
+}
+
+

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ArrowDownRight, Building2, CheckCircle2, GitFork, Layers } from 'lucide-react';
+import { ArrowDownRight, Building2, CheckCircle2, GitFork, Layers, Table2, XCircle } from 'lucide-react';
 import { PermissionGuard, useAdmin } from '../../context/AdminContext';
 import { apiRequest } from '../../services/apiClient';
 import type {
@@ -30,6 +30,7 @@ export const CascadingModule: React.FC = () => {
   const { dict, lang, can, pushToast } = useAdmin();
 
   const [perspective, setPerspective] = useState('');
+  const [viewMode, setViewMode] = useState<'table' | 'tree'>('table');
   const [data, setData] = useState<CascadingResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [page, setPage] = useState(1);
@@ -90,6 +91,23 @@ export const CascadingModule: React.FC = () => {
       });
     } catch (err) {
       setFormError((err as Error).message);
+    }
+  };
+
+  const handleReviewLink = async (linkId: string, decision: 'Approve' | 'Reject') => {
+    try {
+      await apiRequest(`/api/bsc/cascading/${linkId}/review`, {
+        method: 'POST',
+        body: JSON.stringify({ decision }),
+      });
+      await loadCascading();
+      pushToast({
+        title: `Cascade Link ${decision}d`,
+        message: 'Alignment status updated and audited.',
+        kind: decision === 'Approve' ? 'success' : 'info',
+      });
+    } catch (err) {
+      pushToast({ title: 'Review Denied', message: (err as Error).message, kind: 'error' });
     }
   };
 
@@ -168,6 +186,35 @@ export const CascadingModule: React.FC = () => {
       header: 'Cascaded Date',
       render: (l) => <DualDateText gcDate={l.createdAtGc} />,
       exportValue: (l) => l.createdAtGc,
+    },
+    {
+      key: 'actions',
+      header: dict.common.actions,
+      align: 'right',
+      render: (l) => (
+        <div className="inline-flex items-center gap-1">
+          <PermissionGuard module="Cascading" action="Approve">
+            <button
+              type="button"
+              onClick={() => void handleReviewLink(l.id, 'Approve')}
+              className="inline-flex items-center gap-1 rounded border border-emerald-200 bg-emerald-50 px-2 py-1 text-[11px] font-medium text-emerald-700 hover:bg-emerald-100"
+            >
+              <CheckCircle2 className="h-3 w-3" />
+              <span>Approve</span>
+            </button>
+          </PermissionGuard>
+          <PermissionGuard module="Cascading" action="Reject">
+            <button
+              type="button"
+              onClick={() => void handleReviewLink(l.id, 'Reject')}
+              className="inline-flex items-center gap-1 rounded border border-amber-200 bg-amber-50 px-2 py-1 text-[11px] font-medium text-amber-700 hover:bg-amber-100"
+            >
+              <XCircle className="h-3 w-3" />
+              <span>Review</span>
+            </button>
+          </PermissionGuard>
+        </div>
+      ),
     },
   ];
 
@@ -248,39 +295,116 @@ export const CascadingModule: React.FC = () => {
         </div>
       </div>
 
-      <EnterpriseDataGrid
-        rows={pagedLinks}
-        columns={columns}
-        rowKey={(l) => l.id}
-        totalCount={links.length}
-        page={page}
-        pageSize={15}
-        onPageChange={setPage}
-        onPageSizeChange={() => {}}
-        loading={loading}
-        canExport={can('Cascading', 'Export')}
-        canPrint={can('Cascading', 'Print')}
-        exportFilename="bsc_cascading_matrix"
-        toolbarExtra={
-          <div className="flex items-center gap-2">
-            <select
-              aria-label="Filter by Perspective"
-              value={perspective}
-              onChange={(e) => {
-                setPerspective(e.target.value);
-                setPage(1);
-              }}
-              className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700"
-            >
-              <option value="">All Perspectives</option>
-              <option value="Financial">Financial</option>
-              <option value="Customer">Customer</option>
-              <option value="InternalProcess">Internal Process</option>
-              <option value="LearningGrowth">Learning & Growth</option>
-            </select>
-          </div>
-        }
-      />
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5">
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setViewMode('table')}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium ${
+              viewMode === 'table' ? 'bg-emerald-600 text-white' : 'text-slate-600 hover:bg-slate-100'
+            }`}
+          >
+            <Table2 className="h-3.5 w-3.5" />
+            <span>Alignment Matrix</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewMode('tree')}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium ${
+              viewMode === 'tree' ? 'bg-emerald-600 text-white' : 'text-slate-600 hover:bg-slate-100'
+            }`}
+          >
+            <GitFork className="h-3.5 w-3.5" />
+            <span>Visual Cascade Tree</span>
+          </button>
+        </div>
+        <select
+          aria-label="Filter by Perspective"
+          value={perspective}
+          onChange={(e) => {
+            setPerspective(e.target.value);
+            setPage(1);
+          }}
+          className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700"
+        >
+          <option value="">All Perspectives</option>
+          <option value="Financial">Financial</option>
+          <option value="Customer">Customer</option>
+          <option value="InternalProcess">Internal Process</option>
+          <option value="LearningGrowth">Learning & Growth</option>
+        </select>
+      </div>
+
+      {viewMode === 'table' ? (
+        <EnterpriseDataGrid
+          rows={pagedLinks}
+          columns={columns}
+          rowKey={(l) => l.id}
+          totalCount={links.length}
+          page={page}
+          pageSize={15}
+          onPageChange={setPage}
+          onPageSizeChange={() => {}}
+          loading={loading}
+          canExport={can('Cascading', 'Export')}
+          canPrint={can('Cascading', 'Print')}
+          exportFilename="bsc_cascading_matrix"
+        />
+      ) : (
+        <div className="space-y-4">
+          {Array.from(new Set(links.map((l) => l.parentObjectiveCode))).map((parentCode) => {
+            const group = links.filter((l) => l.parentObjectiveCode === parentCode);
+            const first = group[0];
+            return (
+              <div key={parentCode} className="rounded-xl border border-slate-200 bg-white p-5">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                  <div>
+                    <div className="text-[11px] font-semibold text-emerald-700">
+                      Tier {first.parentTier} · {first.parentOrgUnitNameEn} · {first.perspective}
+                    </div>
+                    <div className="mt-0.5 text-sm font-bold text-slate-900">
+                      <span className="font-mono-tabular text-emerald-700">{first.parentObjectiveCode}</span> —{' '}
+                      {first.parentObjectiveTitleEn}
+                    </div>
+                  </div>
+                  <span className="font-mono-tabular text-xs font-semibold text-slate-500">
+                    {group.length} cascaded unit(s)
+                  </span>
+                </div>
+                <div className="mt-3 grid gap-2.5 pl-4 border-l-2 border-emerald-200 md:grid-cols-2 lg:grid-cols-3">
+                  {group.map((child) => (
+                    <div key={child.id} className="rounded-lg border border-slate-200 bg-slate-50/50 p-3 text-xs">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono-tabular font-semibold text-slate-900">
+                          T{child.childTier} · {child.childObjectiveCode}
+                        </span>
+                        <StatusMarker
+                          label={child.alignmentStatus}
+                          tone={child.alignmentStatus === 'Aligned' ? 'success' : 'warning'}
+                        />
+                      </div>
+                      <div className="mt-1 font-medium text-slate-800">{child.childOrgUnitNameEn}</div>
+                      <div className="mt-0.5 text-slate-600 line-clamp-2">{child.childObjectiveTitleEn}</div>
+                      <div className="mt-2 flex items-center justify-between text-[11px] text-slate-500">
+                        <span className="font-mono-tabular font-semibold">{child.allocatedWeightPercent}% weight</span>
+                        <PermissionGuard module="Cascading" action="Approve">
+                          <button
+                            type="button"
+                            onClick={() => void handleReviewLink(child.id, 'Approve')}
+                            className="font-medium text-emerald-700 hover:underline"
+                          >
+                            Verify
+                          </button>
+                        </PermissionGuard>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
 
       {/* Cascade Objective Downward Popup */}
       <EnterprisePopup

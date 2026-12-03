@@ -29,15 +29,21 @@ interface ResultReviewsPayload {
   };
 }
 
-export const ResultAcceptanceModule: React.FC = () => {
+export const ResultAcceptanceModule: React.FC<{
+  initialTab?: 'employee' | 'supervisor' | 'higher';
+}> = ({ initialTab = 'employee' }) => {
   const { lang, dict, can, activePersonaId, pushToast } = useAdmin();
 
-  const [activeTab, setActiveTab] = useState<'employee' | 'supervisor' | 'higher'>('employee');
+  const [activeTab, setActiveTab] = useState<'employee' | 'supervisor' | 'higher'>(initialTab);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [payload, setPayload] = useState<ResultReviewsPayload | null>(null);
   const [selectedResultId, setSelectedResultId] = useState<string>('');
   const [rejectTarget, setRejectTarget] = useState<BscEmployeeResult | null>(null);
+
+  useEffect(() => {
+    setActiveTab(initialTab);
+  }, [initialTab]);
 
   const loadReviews = useCallback(async () => {
     setLoading(true);

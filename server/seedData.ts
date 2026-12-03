@@ -1,21 +1,46 @@
 import crypto from 'node:crypto';
 import type {
+  AccessReviewCampaign,
   ActingDelegation,
+  ActionItemRecord,
   AdminModuleKey,
   AggregationRules,
+  ApiClientItem,
+  ApprovalTaskItem,
   ApprovalWorkflowRule,
   AuditActionType,
   AuditLogEntry,
+  BranchRegion,
+  BranchZone,
   BscEmployeeResult,
+  CalibrationSession,
   CascadeAlignmentLink,
+  CauseEffectLink,
+  CompetencyDefinition,
+  DeliverableItem,
+  DiscussionThread,
   EligibilityRecord,
   Employee,
+  EmployeeAppraisal,
   EnterpriseSystemSettings,
+  EpdmsMonthlyCheckIn,
   EthiopianHoliday,
+  EvidenceDocument,
+  FeatureFlagItem,
+  Feedback360Cycle,
+  Feedback360Response,
+  IndividualDevelopmentPlan,
   JobTitleDefinition,
+  KpiTrackingSubmission,
+  NotificationPreference,
+  NotificationTemplate,
+  OneOnOneCheckIn,
   OrgHistoryEntry,
   OrgUnit,
+  OutboxMessageItem,
+  PeerRecognition,
   PerspectiveWeightConfig,
+  PipPlan,
   PlanImportBatch,
   PolicyResultCard,
   PromotionCandidate,
@@ -23,9 +48,14 @@ import type {
   RatingScaleTier,
   ReportingPeriod,
   RoleDefinition,
+  SavedReportTemplate,
   ScorecardObjective,
   StandardKpiTemplate,
   StandardObjectiveTemplate,
+  StrategicInitiative,
+  StrategicRisk,
+  StrategyMap,
+  TenantItem,
   UserAccount,
 } from '../src/types/admin.ts';
 
@@ -56,6 +86,37 @@ export interface EnterpriseDataStore {
   bscEmployeeResults: BscEmployeeResult[];
   jobTitles: JobTitleDefinition[];
   acknowledgedNotifications: Set<string>;
+  // Repository-aligned BSC, Continuous Review, Analytics, Governance & Platform collections
+  strategyMaps: StrategyMap[];
+  causeEffectLinks: CauseEffectLink[];
+  kpiTrackingSubmissions: KpiTrackingSubmission[];
+  initiatives: StrategicInitiative[];
+  strategicRisks: StrategicRisk[];
+  appraisals: EmployeeAppraisal[];
+  pipPlans: PipPlan[];
+  feedback360Cycles: Feedback360Cycle[];
+  feedback360Responses: Feedback360Response[];
+  epdmsCheckIns: EpdmsMonthlyCheckIn[];
+  oneOnOneCheckIns: OneOnOneCheckIn[];
+  idps: IndividualDevelopmentPlan[];
+  competencies: CompetencyDefinition[];
+  peerRecognitions: PeerRecognition[];
+  calibrationSessions: CalibrationSession[];
+  savedReportTemplates: SavedReportTemplate[];
+  branchRegions: BranchRegion[];
+  branchZones: BranchZone[];
+  approvalTasks: ApprovalTaskItem[];
+  evidenceDocuments: EvidenceDocument[];
+  accessReviews: AccessReviewCampaign[];
+  discussionThreads: DiscussionThread[];
+  notificationPreferences: NotificationPreference[];
+  notificationTemplates: NotificationTemplate[];
+  featureFlags: FeatureFlagItem[];
+  apiClients: ApiClientItem[];
+  outboxMessages: OutboxMessageItem[];
+  tenants: TenantItem[];
+  deliverables: DeliverableItem[];
+  actionItems: ActionItemRecord[];
 }
 
 const BRANCHES: { code: string; nameEn: string; nameAm: string; regionEn: string; regionAm: string }[] = [
@@ -122,21 +183,32 @@ const TIER_LABELS: Record<number, [string, string]> = {
 
 const ALL_MODULES: AdminModuleKey[] = [
   'BalancedScorecard',
-  'ResultAcceptance',
+  'StrategyMaps',
   'Cascading',
+  'KpiTracking',
+  'InitiativesRisks',
+  'PlanImport',
+  'Appraisals',
+  'ResultAcceptance',
+  'ContinuousReview',
+  'Pip',
+  'Feedback360',
+  'CandidatePromotion',
+  'BscEligibility',
+  'AnalyticsInsights',
   'OrgStructure',
   'MiniHrm',
-  'JobTitle',
+  'Branch',
   'Department',
   'Team',
-  'Branch',
-  'CandidatePromotion',
-  'Delegation',
+  'JobTitle',
+  'ApprovalHub',
+  'EngagementHub',
   'Governance',
-  'Settings',
-  'BscEligibility',
-  'PlanImport',
+  'Delegation',
   'Account',
+  'PlatformOps',
+  'Settings',
   'Audit',
 ];
 
@@ -459,6 +531,18 @@ export function createSeedStore(): EnterpriseDataStore {
       ? ['HrGovernanceAdmin']
       : isBranchDir
       ? ['BranchDirector']
+      : i === 22
+      ? ['DeputyGeneralDirector']
+      : i === 23
+      ? ['DirectorateDirector']
+      : i === 24
+      ? ['DepartmentSupervisor']
+      : i === 25
+      ? ['TeamLeader']
+      : i === 26
+      ? ['StandardEmployee']
+      : i === 27
+      ? ['TeamSpecialist']
       : i % 15 === 0
       ? ['DepartmentSupervisor']
       : i % 97 === 0
@@ -469,9 +553,53 @@ export function createSeedStore(): EnterpriseDataStore {
       ? 'OrganizationWide'
       : isBranchDir
       ? 'Branch'
+      : i === 22
+      ? 'MultiBranch'
+      : i === 23
+      ? 'Directorate'
+      : i === 24
+      ? 'Department'
+      : i === 25
+      ? 'Team'
+      : i === 26
+      ? 'Self'
+      : i === 27
+      ? 'Team'
       : i % 15 === 0
       ? 'Department'
+      : i % 97 === 0
+      ? 'OrganizationWide'
       : 'Self';
+
+    const scopedOrgIds =
+      isAdminUser || isSecondExec || i % 97 === 0
+        ? ['ORG-GD']
+        : i === 22
+        ? ['ORG-DGD-OPS']
+        : i === 23
+        ? ['ORG-DIR-STRAT']
+        : i === 24
+        ? ['ORG-DEP-BSC']
+        : i === 25
+        ? ['ORG-TM-BSC-1']
+        : i === 27
+        ? ['ORG-TM-ICT-1']
+        : [isBranchDir ? placement.branchId : unitId];
+
+    const scopedOrgNames =
+      isAdminUser || isSecondExec || i % 97 === 0
+        ? ['Office of the General Director (All 19 Branches)']
+        : i === 22
+        ? ['Deputy General Director — Operations & Branches (19 Branches)']
+        : i === 23
+        ? ['Strategic Planning, BSC & M&E Directorate']
+        : i === 24
+        ? ['Balanced Scorecard Governance Department']
+        : i === 25
+        ? ['BSC Cascading & Alignment Team']
+        : i === 27
+        ? ['Enterprise RBAC & Audit Systems Team']
+        : [isBranchDir ? placement.branchNameEn : placement.unitNameEn];
 
     users[i] = {
       id: `usr-${num}`,
@@ -483,14 +611,54 @@ export function createSeedStore(): EnterpriseDataStore {
       email: employees[i].email,
       roles: roleName,
       scopeLevel,
-      scopedOrgUnitIds: isAdminUser || isSecondExec ? ['ORG-GD'] : [isBranchDir ? placement.branchId : unitId],
-      scopedOrgUnitNames: isAdminUser || isSecondExec ? ['Office of the General Director (All 19 Branches)'] : [isBranchDir ? placement.branchNameEn : placement.unitNameEn],
+      scopedOrgUnitIds: scopedOrgIds,
+      scopedOrgUnitNames: scopedOrgNames,
       isActive: true,
       isLocked: i % 180 === 179,
       lastLoginGc: i < 500 ? '2026-12-01T08:15:00.000Z' : '2026-11-28T14:22:00.000Z',
       branchNameEn: placement.branchNameEn,
     };
   }
+
+  // Align key hierarchy demo employees' placements with their scoped org units
+  employees[22].orgUnitId = 'ORG-DGD-OPS';
+  employees[22].orgUnitNameEn = 'Deputy General Director — Operations & Branches';
+  employees[22].jobTitleEn = 'Deputy General Director (Operations)';
+  employees[22].jobGrade = 'G-17';
+
+  employees[23].orgUnitId = 'ORG-DIR-STRAT';
+  employees[23].orgUnitNameEn = 'Strategic Planning, BSC & M&E Directorate';
+  employees[23].directorateId = 'ORG-DIR-STRAT';
+  employees[23].jobTitleEn = 'Directorate Director — Strategic Planning';
+  employees[23].jobGrade = 'G-16';
+
+  employees[24].orgUnitId = 'ORG-DEP-BSC';
+  employees[24].orgUnitNameEn = 'Balanced Scorecard Governance Department';
+  employees[24].directorateId = 'ORG-DIR-STRAT';
+  employees[24].departmentId = 'ORG-DEP-BSC';
+  employees[24].jobTitleEn = 'Department Head — BSC Governance';
+  employees[24].jobGrade = 'G-15';
+
+  employees[25].orgUnitId = 'ORG-TM-BSC-1';
+  employees[25].orgUnitNameEn = 'BSC Cascading & Alignment Team';
+  employees[25].directorateId = 'ORG-DIR-STRAT';
+  employees[25].departmentId = 'ORG-DEP-BSC';
+  employees[25].jobTitleEn = 'Team Leader — BSC Cascading';
+  employees[25].jobGrade = 'G-13';
+
+  employees[26].orgUnitId = 'ORG-BR-01-OPS';
+  employees[26].orgUnitNameEn = 'Addis Ababa Central Branch — Operations Team';
+  employees[26].branchId = 'ORG-BR-01';
+  employees[26].branchNameEn = 'Addis Ababa Central Branch';
+  employees[26].jobTitleEn = 'Junior Operations Officer';
+  employees[26].jobGrade = 'G-09';
+
+  employees[27].orgUnitId = 'ORG-TM-ICT-1';
+  employees[27].orgUnitNameEn = 'Enterprise RBAC & Audit Systems Team';
+  employees[27].directorateId = 'ORG-DIR-ICT';
+  employees[27].departmentId = 'ORG-DEP-DEV';
+  employees[27].jobTitleEn = 'Systems Integration Specialist (Team)';
+  employees[27].jobGrade = 'G-11';
 
   // Assign branch directors as unit heads and roll up counts
   orgUnits[0].headEmployeeId = 'emp-2';
@@ -549,21 +717,32 @@ export function createSeedStore(): EnterpriseDataStore {
       isSystem: true,
       permissions: {
         BalancedScorecard: ['Create', 'Read', 'Update', 'Approve', 'Export', 'Print'],
-        ResultAcceptance: ['Create', 'Read', 'Update', 'Approve', 'Reject', 'Export'],
+        StrategyMaps: ['Create', 'Read', 'Update', 'Approve', 'Export'],
         Cascading: ['Create', 'Read', 'Update', 'Approve', 'Export'],
+        KpiTracking: ['Create', 'Read', 'Update', 'Approve', 'Reject', 'Export'],
+        InitiativesRisks: ['Create', 'Read', 'Update', 'Approve', 'Reject', 'Export'],
+        PlanImport: ['Create', 'Read', 'Approve', 'Reject', 'Export'],
+        Appraisals: ['Create', 'Read', 'Update', 'Approve', 'Reject', 'Export', 'Print'],
+        ResultAcceptance: ['Create', 'Read', 'Update', 'Approve', 'Reject', 'Export'],
+        ContinuousReview: ['Create', 'Read', 'Update', 'Approve', 'Export'],
+        Pip: ['Create', 'Read', 'Update', 'Approve'],
+        Feedback360: ['Create', 'Read', 'Update', 'Approve'],
+        CandidatePromotion: ['Create', 'Read', 'Update', 'Approve', 'Reject', 'Export'],
+        BscEligibility: ['Create', 'Read', 'Update', 'Approve', 'Reject', 'Export'],
+        AnalyticsInsights: ['Read', 'Export', 'Print'],
         OrgStructure: ['Create', 'Read', 'Update', 'Export', 'Print'],
         MiniHrm: ['Create', 'Read', 'Update', 'Export', 'Print'],
-        JobTitle: ['Create', 'Read', 'Update', 'Export', 'Print'],
+        Branch: ['Create', 'Read', 'Update', 'Export', 'Print'],
         Department: ['Create', 'Read', 'Update', 'Export', 'Print'],
         Team: ['Create', 'Read', 'Update', 'Export', 'Print'],
-        Branch: ['Create', 'Read', 'Update', 'Export', 'Print'],
-        CandidatePromotion: ['Create', 'Read', 'Update', 'Approve', 'Reject', 'Export'],
-        Delegation: ['Create', 'Read', 'Update', 'Approve', 'Reject', 'Export'],
+        JobTitle: ['Create', 'Read', 'Update', 'Export', 'Print'],
+        ApprovalHub: ['Create', 'Read', 'Update', 'Approve', 'Reject', 'ManageSettings'],
+        EngagementHub: ['Create', 'Read', 'Update', 'ManageSettings'],
         Governance: ['Create', 'Read', 'Update', 'Approve', 'ManageSettings'],
-        Settings: ['Read', 'Update', 'ManageSettings'],
-        BscEligibility: ['Create', 'Read', 'Update', 'Approve', 'Reject', 'Export'],
-        PlanImport: ['Create', 'Read', 'Approve', 'Reject', 'Export'],
+        Delegation: ['Create', 'Read', 'Update', 'Approve', 'Reject', 'Export'],
         Account: ['Read', 'Update'],
+        PlatformOps: ['Read'],
+        Settings: ['Read', 'Update', 'ManageSettings'],
         Audit: ['Read', 'Export', 'Print'],
       },
     },
@@ -575,25 +754,110 @@ export function createSeedStore(): EnterpriseDataStore {
       isSystem: true,
       permissions: {
         BalancedScorecard: ['Create', 'Read', 'Update', 'Approve', 'Export'],
+        StrategyMaps: ['Read', 'Create', 'Update'],
+        Cascading: ['Create', 'Read', 'Update', 'Approve', 'Export'],
+        KpiTracking: ['Create', 'Read', 'Update', 'Approve', 'Reject', 'Export'],
+        InitiativesRisks: ['Create', 'Read', 'Update', 'Approve', 'Export'],
+        PlanImport: ['Create', 'Read', 'Export'],
+        Appraisals: ['Create', 'Read', 'Update', 'Approve', 'Export'],
         ResultAcceptance: ['Create', 'Read', 'Update', 'Approve', 'Reject', 'Export'],
-        Cascading: ['Create', 'Read', 'Update', 'Export'],
+        ContinuousReview: ['Create', 'Read', 'Update'],
+        Pip: ['Create', 'Read', 'Update'],
+        Feedback360: ['Create', 'Read', 'Update'],
+        CandidatePromotion: ['Create', 'Read', 'Export'],
+        BscEligibility: ['Create', 'Read', 'Update', 'Export'],
+        AnalyticsInsights: ['Read', 'Export'],
         OrgStructure: ['Read', 'Update', 'Export', 'Print'],
         MiniHrm: ['Create', 'Read', 'Update', 'Export'],
-        JobTitle: ['Read'],
+        Branch: ['Read', 'Update', 'Export'],
         Department: ['Read', 'Update', 'Export'],
         Team: ['Create', 'Read', 'Update', 'Export'],
-        Branch: ['Read', 'Update', 'Export'],
-        CandidatePromotion: ['Create', 'Read', 'Export'],
-        Delegation: ['Create', 'Read', 'Approve', 'Reject'],
+        JobTitle: ['Read'],
+        ApprovalHub: ['Create', 'Read', 'Approve', 'Reject'],
+        EngagementHub: ['Create', 'Read', 'Update'],
         Governance: ['Read'],
-        Settings: ['Read'],
-        BscEligibility: ['Create', 'Read', 'Update', 'Export'],
-        PlanImport: ['Create', 'Read', 'Export'],
+        Delegation: ['Create', 'Read', 'Approve', 'Reject'],
         Account: ['Read'],
+        PlatformOps: [],
+        Settings: ['Read'],
         Audit: ['Read'],
       },
     },
-    {
+      {
+        id: 'role-dgd',
+        name: 'DeputyGeneralDirector',
+        descriptionEn: 'Multi-branch executive oversight across assigned operations directorates and 19 branches',
+        descriptionAm: 'በኦፕሬሽን ዳይሬክቶሬቶች እና በ19 ቅርንጫፎች ላይ ከፍተኛ የአመራር ቁጥጥር',
+        isSystem: true,
+        permissions: {
+          BalancedScorecard: ['Create', 'Read', 'Update', 'Approve', 'Export', 'Print'],
+          StrategyMaps: ['Create', 'Read', 'Update', 'Approve', 'Export'],
+          Cascading: ['Create', 'Read', 'Update', 'Approve', 'Export'],
+          KpiTracking: ['Read', 'Approve', 'Reject', 'Export'],
+          InitiativesRisks: ['Create', 'Read', 'Update', 'Approve', 'Reject', 'Export'],
+          PlanImport: ['Read', 'Approve', 'Reject', 'Export'],
+          Appraisals: ['Read', 'Approve', 'Export'],
+          ResultAcceptance: ['Read', 'Approve', 'Reject', 'Export'],
+          ContinuousReview: ['Read', 'Approve'],
+          Pip: ['Read', 'Approve'],
+          Feedback360: ['Read'],
+          CandidatePromotion: ['Read', 'Approve', 'Reject', 'Export'],
+          BscEligibility: ['Read', 'Approve'],
+          AnalyticsInsights: ['Read', 'Export', 'Print'],
+          OrgStructure: ['Read', 'Export', 'Print'],
+          MiniHrm: ['Read', 'Export'],
+          Branch: ['Read', 'Update', 'Export'],
+          Department: ['Read', 'Export'],
+          Team: ['Read', 'Export'],
+          JobTitle: ['Read'],
+          ApprovalHub: ['Read', 'Approve', 'Reject'],
+          EngagementHub: ['Create', 'Read', 'Update'],
+          Governance: ['Read'],
+          Delegation: ['Create', 'Read', 'Approve', 'Reject'],
+          Account: [],
+          PlatformOps: [],
+          Settings: [],
+          Audit: ['Read', 'Export'],
+        },
+      },
+      {
+        id: 'role-dir-director',
+        name: 'DirectorateDirector',
+        descriptionEn: 'Directorate-scoped BSC, cascading, approvals, and team oversight',
+        descriptionAm: 'በዳይሬክቶሬት ወሰን የBSC፣ ቅብብሎሽ እና የቡድን አስተዳደር',
+        isSystem: true,
+        permissions: {
+          BalancedScorecard: ['Create', 'Read', 'Update', 'Approve', 'Export'],
+          StrategyMaps: ['Create', 'Read', 'Update', 'Export'],
+          Cascading: ['Create', 'Read', 'Update', 'Approve', 'Export'],
+          KpiTracking: ['Create', 'Read', 'Update', 'Approve', 'Reject', 'Export'],
+          InitiativesRisks: ['Create', 'Read', 'Update', 'Approve', 'Export'],
+          PlanImport: ['Read', 'Export'],
+          Appraisals: ['Create', 'Read', 'Update', 'Approve', 'Export'],
+          ResultAcceptance: ['Create', 'Read', 'Update', 'Approve', 'Reject'],
+          ContinuousReview: ['Create', 'Read', 'Update'],
+          Pip: ['Create', 'Read', 'Update'],
+          Feedback360: ['Create', 'Read', 'Update'],
+          CandidatePromotion: ['Create', 'Read'],
+          BscEligibility: ['Read', 'Update'],
+          AnalyticsInsights: ['Read', 'Export'],
+          OrgStructure: ['Read'],
+          MiniHrm: ['Read'],
+          Branch: ['Read'],
+          Department: ['Read', 'Update'],
+          Team: ['Create', 'Read', 'Update'],
+          JobTitle: ['Read'],
+          ApprovalHub: ['Create', 'Read', 'Approve', 'Reject'],
+          EngagementHub: ['Create', 'Read', 'Update'],
+          Governance: ['Read'],
+          Delegation: ['Create', 'Read', 'Approve'],
+          Account: [],
+          PlatformOps: [],
+          Settings: [],
+          Audit: ['Read'],
+        },
+      },
+      {
       id: 'role-dept-sup',
       name: 'DepartmentSupervisor',
       descriptionEn: 'Scoped to department/team: views team directory, submits eligibility overrides and acting delegations',
@@ -601,22 +865,107 @@ export function createSeedStore(): EnterpriseDataStore {
       isSystem: true,
       permissions: {
         BalancedScorecard: ['Read', 'Update'],
+        StrategyMaps: ['Read'],
+        Cascading: ['Read', 'Create'],
+        KpiTracking: ['Create', 'Read', 'Update', 'Approve'],
+        InitiativesRisks: ['Create', 'Read', 'Update'],
+        PlanImport: ['Read'],
+        Appraisals: ['Create', 'Read', 'Update'],
         ResultAcceptance: ['Create', 'Read', 'Update'],
-        Cascading: ['Read'],
+        ContinuousReview: ['Create', 'Read', 'Update'],
+        Pip: ['Create', 'Read'],
+        Feedback360: ['Create', 'Read', 'Update'],
+        CandidatePromotion: ['Create', 'Read'],
+        BscEligibility: ['Read', 'Update'],
+        AnalyticsInsights: ['Read'],
         OrgStructure: ['Read'],
         MiniHrm: ['Read'],
-        JobTitle: ['Read'],
+        Branch: ['Read'],
         Department: ['Read'],
         Team: ['Read', 'Update'],
-        Branch: ['Read'],
-        CandidatePromotion: ['Create', 'Read'],
-        Delegation: ['Create', 'Read'],
+        JobTitle: ['Read'],
+        ApprovalHub: ['Create', 'Read', 'Approve'],
+        EngagementHub: ['Create', 'Read', 'Update'],
         Governance: ['Read'],
-        Settings: ['Read'],
-        BscEligibility: ['Read', 'Update'],
-        PlanImport: ['Read'],
+        Delegation: ['Create', 'Read'],
         Account: [],
-        Audit: [],
+        PlatformOps: [],
+        Settings: ['Read'],
+        Audit: ['Read'],
+      },
+    },
+    {
+      id: 'role-team-leader',
+      name: 'TeamLeader',
+      descriptionEn: 'Team-scoped leader: manages team objectives, KPI reviews, workload, recognition, and monitoring',
+      descriptionAm: 'የቡድን መሪ፡ የቡድን ዓላማዎችን፣ KPI ግምገማ እና ክትትልን ያስተዳድራል',
+      isSystem: true,
+      permissions: {
+        BalancedScorecard: ['Read', 'Update'],
+        StrategyMaps: ['Read'],
+        Cascading: ['Read'],
+        KpiTracking: ['Create', 'Read', 'Update', 'Approve'],
+        InitiativesRisks: ['Create', 'Read', 'Update'],
+        PlanImport: [],
+        Appraisals: ['Create', 'Read', 'Update'],
+        ResultAcceptance: ['Create', 'Read', 'Update'],
+        ContinuousReview: ['Create', 'Read', 'Update'],
+        Pip: ['Create', 'Read'],
+        Feedback360: ['Read', 'Update'],
+        CandidatePromotion: ['Read'],
+        BscEligibility: [],
+        AnalyticsInsights: ['Read'],
+        OrgStructure: ['Read'],
+        MiniHrm: [],
+        Branch: ['Read'],
+        Department: [],
+        Team: ['Read', 'Update'],
+        JobTitle: ['Read'],
+        ApprovalHub: ['Create', 'Read', 'Approve'],
+        EngagementHub: ['Create', 'Read', 'Update'],
+        Governance: [],
+        Delegation: ['Create', 'Read'],
+        Account: [],
+        PlatformOps: [],
+        Settings: [],
+        Audit: ['Read'],
+      },
+    },
+    {
+      id: 'role-team-specialist',
+      name: 'TeamSpecialist',
+      descriptionEn: 'Team member with team collaboration & compliance monitoring access, without analytics module permissions',
+      descriptionAm: 'የቡድን አባል (ያለ ትንተና ፈቃድ)',
+      isSystem: true,
+      permissions: {
+        BalancedScorecard: ['Read'],
+        StrategyMaps: ['Read'],
+        Cascading: ['Read'],
+        KpiTracking: ['Create', 'Read'],
+        InitiativesRisks: ['Read'],
+        PlanImport: [],
+        Appraisals: ['Read'],
+        ResultAcceptance: ['Create', 'Read', 'Update'],
+        ContinuousReview: ['Create', 'Read', 'Update'],
+        Pip: ['Read', 'Update'],
+        Feedback360: ['Read', 'Update'],
+        CandidatePromotion: [],
+        BscEligibility: [],
+        AnalyticsInsights: [],
+        OrgStructure: ['Read'],
+        MiniHrm: [],
+        Branch: ['Read'],
+        Department: [],
+        Team: ['Read'],
+        JobTitle: ['Read'],
+        ApprovalHub: ['Create', 'Read'],
+        EngagementHub: ['Create', 'Read', 'Update'],
+        Governance: [],
+        Delegation: ['Read'],
+        Account: [],
+        PlatformOps: [],
+        Settings: [],
+        Audit: ['Read'],
       },
     },
     {
@@ -627,47 +976,69 @@ export function createSeedStore(): EnterpriseDataStore {
       isSystem: true,
       permissions: {
         BalancedScorecard: ['Read', 'Export'],
-        ResultAcceptance: ['Read', 'Export'],
+        StrategyMaps: ['Read', 'Export'],
         Cascading: ['Read', 'Export'],
+        KpiTracking: ['Read', 'Export'],
+        InitiativesRisks: ['Read', 'Export'],
+        PlanImport: ['Read'],
+        Appraisals: ['Read', 'Export'],
+        ResultAcceptance: ['Read', 'Export'],
+        ContinuousReview: ['Read', 'Export'],
+        Pip: ['Read'],
+        Feedback360: ['Read'],
+        CandidatePromotion: ['Read', 'Export'],
+        BscEligibility: ['Read', 'Export'],
+        AnalyticsInsights: ['Read', 'Export', 'Print'],
         OrgStructure: ['Read', 'Export'],
         MiniHrm: ['Read', 'Export'],
-        JobTitle: ['Read', 'Export'],
+        Branch: ['Read', 'Export'],
         Department: ['Read', 'Export'],
         Team: ['Read', 'Export'],
-        Branch: ['Read', 'Export'],
-        CandidatePromotion: ['Read', 'Export'],
-        Delegation: ['Read', 'Export'],
+        JobTitle: ['Read', 'Export'],
+        ApprovalHub: ['Read', 'Export'],
+        EngagementHub: ['Read'],
         Governance: ['Read'],
-        Settings: ['Read'],
-        BscEligibility: ['Read', 'Export'],
-        PlanImport: ['Read'],
+        Delegation: ['Read', 'Export'],
         Account: ['Read'],
+        PlatformOps: ['Read'],
+        Settings: ['Read'],
         Audit: ['Read', 'Export', 'Print'],
       },
     },
     {
       id: 'role-emp',
       name: 'StandardEmployee',
-      descriptionEn: 'Self-service scope only (no administrative console mutations)',
+      descriptionEn: 'Self-service personal BSC & workflow scope only (no team, monitoring, analytics, or admin permissions)',
       descriptionAm: 'የግል አገልግሎት ወሰን ብቻ',
       isSystem: true,
       permissions: {
         BalancedScorecard: ['Read'],
-        ResultAcceptance: ['Read', 'Create', 'Update'],
+        StrategyMaps: ['Read'],
         Cascading: ['Read'],
-        OrgStructure: ['Read'],
-        MiniHrm: [],
-        JobTitle: ['Read'],
-        Department: ['Read'],
-        Team: ['Read'],
-        Branch: ['Read'],
-        CandidatePromotion: [],
-        Delegation: [],
-        Governance: ['Read'],
-        Settings: [],
-        BscEligibility: [],
+        KpiTracking: ['Create', 'Read'],
+        InitiativesRisks: ['Read'],
         PlanImport: [],
+        Appraisals: ['Read'],
+        ResultAcceptance: ['Create', 'Read', 'Update'],
+        ContinuousReview: ['Create', 'Read', 'Update'],
+        Pip: ['Read', 'Update'],
+        Feedback360: ['Read', 'Update'],
+        CandidatePromotion: [],
+        BscEligibility: [],
+        AnalyticsInsights: [],
+        OrgStructure: [],
+        MiniHrm: [],
+        Branch: [],
+        Department: [],
+        Team: [],
+        JobTitle: [],
+        ApprovalHub: ['Create', 'Read'],
+        EngagementHub: ['Create', 'Read', 'Update'],
+        Governance: [],
+        Delegation: ['Read'],
         Account: [],
+        PlatformOps: [],
+        Settings: [],
         Audit: [],
       },
     },
@@ -687,6 +1058,11 @@ export function createSeedStore(): EnterpriseDataStore {
       orgUnitId: 'ORG-BR-01',
       orgUnitNameEn: 'Addis Ababa Central Branch',
       delegatedPermissions: {
+        BalancedScorecard: ['Read', 'Update'],
+        KpiTracking: ['Read', 'Approve'],
+        ApprovalHub: ['Read', 'Approve'],
+        Team: ['Read'],
+        Audit: ['Read'],
         OrgStructure: ['Read', 'Update'],
         BscEligibility: ['Read', 'Update'],
         PlanImport: ['Read'],
@@ -2163,6 +2539,871 @@ export function createSeedStore(): EnterpriseDataStore {
     };
   });
 
+  // =========================================================================
+  // 14. Repository-Aligned Collections (Strategy Maps, KPIs, Appraisals, PIP, 360, Experience, Analytics, Ops)
+  // =========================================================================
+  const strategyMaps: StrategyMap[] = [
+    {
+      id: 'SM-2019-HQ',
+      code: 'SM-EPSS-2019',
+      titleEn: 'EPSS National Health Supply Strategy Map (2019 EC)',
+      titleAm: 'የኢትዮጵያ መድኃኒት አቅርቦት አገልግሎት ስትራቴጂ ካርታ',
+      periodId: 'PER-2019-EC',
+      orgUnitId: 'ORG-GD',
+      orgUnitNameEn: 'Office of the General Director',
+      descriptionEn: 'Enterprise-wide cause-and-effect BSC map governing all 19 branches and HQ directorates.',
+      status: 'Active',
+      perspectiveWeights: { Financial: 20, Customer: 30, InternalProcess: 35, LearningGrowth: 15 },
+      updatedAtGc: nowIso,
+    },
+    {
+      id: 'SM-2019-BR01',
+      code: 'SM-BR01-2019',
+      titleEn: 'Addis Ababa Central Branch Operational Map',
+      titleAm: 'የአዲስ አበባ ማዕከላዊ ቅርንጫፍ ስትራቴጂ ካርታ',
+      periodId: 'PER-2019-EC',
+      orgUnitId: 'ORG-BR-01',
+      orgUnitNameEn: 'Addis Ababa Central Branch',
+      descriptionEn: 'Regional fulfillment, cold-chain uptime, and customer satisfaction alignment map.',
+      status: 'Active',
+      perspectiveWeights: { Financial: 20, Customer: 30, InternalProcess: 35, LearningGrowth: 15 },
+      updatedAtGc: nowIso,
+    },
+  ];
+
+  const causeEffectLinks: CauseEffectLink[] = [
+    {
+      id: 'CE-01',
+      strategyMapId: 'SM-2019-HQ',
+      sourceObjectiveId: scorecardObjectives[3]?.id || 'BSC-OBJ-4',
+      sourceObjectiveCode: scorecardObjectives[3]?.code || 'OBJ-LG-01',
+      sourcePerspective: 'LearningGrowth',
+      targetObjectiveId: scorecardObjectives[2]?.id || 'BSC-OBJ-3',
+      targetObjectiveCode: scorecardObjectives[2]?.code || 'OBJ-IP-01',
+      targetPerspective: 'InternalProcess',
+      hypothesisEn: 'Digital ERP literacy & staff capability drives cold-chain SLA adherence and cycle-time speed.',
+    },
+    {
+      id: 'CE-02',
+      strategyMapId: 'SM-2019-HQ',
+      sourceObjectiveId: scorecardObjectives[2]?.id || 'BSC-OBJ-3',
+      sourceObjectiveCode: scorecardObjectives[2]?.code || 'OBJ-IP-01',
+      sourcePerspective: 'InternalProcess',
+      targetObjectiveId: scorecardObjectives[1]?.id || 'BSC-OBJ-2',
+      targetObjectiveCode: scorecardObjectives[1]?.code || 'OBJ-CU-01',
+      targetPerspective: 'Customer',
+      hypothesisEn: 'Higher warehouse fulfillment efficiency increases health-facility essential medicine availability.',
+    },
+    {
+      id: 'CE-03',
+      strategyMapId: 'SM-2019-HQ',
+      sourceObjectiveId: scorecardObjectives[1]?.id || 'BSC-OBJ-2',
+      sourceObjectiveCode: scorecardObjectives[1]?.code || 'OBJ-CU-01',
+      sourcePerspective: 'Customer',
+      targetObjectiveId: scorecardObjectives[0]?.id || 'BSC-OBJ-1',
+      targetObjectiveCode: scorecardObjectives[0]?.code || 'OBJ-FIN-01',
+      targetPerspective: 'Financial',
+      hypothesisEn: 'Reliable delivery reduces emergency procurement waste and optimizes budget utilization.',
+    },
+  ];
+
+  const kpiTrackingSubmissions: KpiTrackingSubmission[] = scorecardObjectives.slice(0, 6).map((obj, idx) => ({
+    id: `KTR-${1001 + idx}`,
+    objectiveId: obj.id,
+    kpiCode: obj.kpiCode,
+    kpiNameEn: obj.kpiNameEn,
+    orgUnitId: obj.orgUnitId,
+    orgUnitNameEn: obj.orgUnitNameEn,
+    quarter: idx % 2 === 0 ? 'Q1' : 'Q2',
+    targetValue: idx % 2 === 0 ? obj.q1Target : obj.q2Target,
+    actualValue: idx % 2 === 0 ? obj.q1Actual : obj.q2Actual,
+    achievementPercent: obj.scorePercent || 91.5,
+    ratingScore: (obj.scorePercent || 91.5) >= 92 ? 5 : 4,
+    status: idx < 2 ? 'Approved' : idx === 2 ? 'Submitted' : 'Approved',
+    evidenceFileName: `evidence_${obj.kpiCode.toLowerCase()}_q${idx % 2 === 0 ? 1 : 2}.pdf`,
+    submittedBy: employees[(idx + 2) % employees.length].fullNameEn,
+    submittedAtGc: '2026-11-28T09:15:00.000Z',
+    reviewedBy: idx === 2 ? undefined : 'shimelis.wagaw',
+    reviewRemarks: idx === 2 ? undefined : 'Verified against branch warehouse telemetry.',
+  }));
+
+  const initiatives: StrategicInitiative[] = [
+    {
+      id: 'INIT-01',
+      code: 'STR-INIT-01',
+      titleEn: 'National Cold-Chain IoT Telemetry Rollout',
+      titleAm: 'ብሔራዊ የቀዝቃዛ ሰንሰለት IoT ክትትል ፕሮጀክት',
+      objectiveId: scorecardObjectives[2]?.id || 'BSC-OBJ-3',
+      objectiveCode: scorecardObjectives[2]?.code || 'OBJ-IP-01',
+      orgUnitId: 'ORG-DIR-OPS',
+      orgUnitNameEn: 'Regional Operations Coordination',
+      ownerNameEn: employees[1].fullNameEn,
+      budgetEtb: 14500000,
+      progressPercent: 72,
+      startDateGc: '2026-07-15',
+      endDateGc: '2027-04-30',
+      approvalStatus: 'Approved',
+      actionPlans: [
+        { id: 'AP-01', titleEn: 'Install temperature sensors across 19 hubs', ownerNameEn: 'ICT & Facilities Team', dueDateGc: '2026-12-30', status: 'Completed' },
+        { id: 'AP-02', titleEn: 'Integrate real-time alert thresholds with EPDMS', ownerNameEn: 'Systems Architecture', dueDateGc: '2027-02-28', status: 'InProgress' },
+      ],
+    },
+    {
+      id: 'INIT-02',
+      code: 'STR-INIT-02',
+      titleEn: 'Last-Mile Branch Fleet Dispatch Optimization',
+      titleAm: 'የቅርንጫፍ ስርጭት ተሽከርካሪዎች ማሻሻያ',
+      objectiveId: scorecardObjectives[1]?.id || 'BSC-OBJ-2',
+      objectiveCode: scorecardObjectives[1]?.code || 'OBJ-CU-01',
+      orgUnitId: 'ORG-BR-01',
+      orgUnitNameEn: 'Addis Ababa Central Branch',
+      ownerNameEn: employees[2].fullNameEn,
+      budgetEtb: 8200000,
+      progressPercent: 48,
+      startDateGc: '2026-09-01',
+      endDateGc: '2027-06-15',
+      approvalStatus: 'PendingApproval',
+      actionPlans: [
+        { id: 'AP-03', titleEn: 'Route optimization baseline audit for 6 regional corridors', ownerNameEn: 'Logistics Unit', dueDateGc: '2027-01-15', status: 'InProgress' },
+      ],
+    },
+  ];
+
+  const strategicRisks: StrategicRisk[] = [
+    {
+      id: 'RSK-01',
+      code: 'RISK-SC-01',
+      titleEn: 'Port Clearance Delays for Essential Pharmaceuticals',
+      objectiveId: scorecardObjectives[1]?.id || 'BSC-OBJ-2',
+      objectiveCode: scorecardObjectives[1]?.code || 'OBJ-CU-01',
+      orgUnitId: 'ORG-DIR-OPS',
+      orgUnitNameEn: 'Regional Operations Coordination',
+      likelihood: 4,
+      impact: 5,
+      riskScore: 20,
+      mitigationPlanEn: 'Maintain 45-day buffer stock across Addis, Adama, and Dire Dawa hubs and pre-clear customs manifests.',
+      ownerNameEn: employees[1].fullNameEn,
+      status: 'Mitigating',
+      updatedAtGc: nowIso,
+    },
+    {
+      id: 'RSK-02',
+      code: 'RISK-HR-02',
+      titleEn: 'High Turnover of Cold-Chain Biomedical Technicians',
+      objectiveId: scorecardObjectives[3]?.id || 'BSC-OBJ-4',
+      objectiveCode: scorecardObjectives[3]?.code || 'OBJ-LG-01',
+      orgUnitId: 'ORG-DIR-HR',
+      orgUnitNameEn: 'Human Capital & Performance Management',
+      likelihood: 3,
+      impact: 4,
+      riskScore: 12,
+      mitigationPlanEn: 'Link technical certification milestones to fast-track Candidate Promotion & retention allowances.',
+      ownerNameEn: employees[3].fullNameEn,
+      status: 'Open',
+      updatedAtGc: nowIso,
+    },
+  ];
+
+  const appraisals: EmployeeAppraisal[] = employees.slice(4, 14).map((emp, idx) => {
+    const kpiScore = Number((emp.latestAppraisalScore || 86).toFixed(1));
+    const compScore = Number((Math.min(99, kpiScore - 2 + (idx % 5))).toFixed(1));
+    const finalScore = Number((kpiScore * 0.7 + compScore * 0.3).toFixed(1));
+    const band: EmployeeAppraisal['ratingBand'] = finalScore >= 90 ? 'Top20' : finalScore >= 75 ? 'Core70' : 'Bottom10';
+    return {
+      id: `APR-2019-${idx + 1}`,
+      employeeId: emp.id,
+      employeeCode: emp.employeeCode,
+      employeeNameEn: emp.fullNameEn,
+      employeeNameAm: emp.fullNameAm,
+      orgUnitId: emp.orgUnitId,
+      orgUnitNameEn: emp.orgUnitNameEn,
+      periodId: 'PER-2019-EC',
+      periodCode: 'FY-2019-EC',
+      kpiScorePercent: kpiScore,
+      competencyScorePercent: compScore,
+      finalScorePercent: finalScore,
+      ratingBand: band,
+      supervisorRemarks: 'Demonstrated strong quarterly delivery and adherence to service turnaround SLAs.',
+      evaluatorName: emp.supervisorNameEn || 'Unit Supervisor',
+      secondLineApproverName: idx < 5 ? 'Dr. Abdulkadir Gelgelo' : undefined,
+      status: idx < 5 ? 'SecondLineApproved' : 'Evaluated',
+      evaluatedAtGc: '2026-11-30T14:00:00.000Z',
+    };
+  });
+
+  const pipPlans: PipPlan[] = [
+    {
+      id: 'PIP-2019-01',
+      employeeId: employees[18].id,
+      employeeCode: employees[18].employeeCode,
+      employeeNameEn: employees[18].fullNameEn,
+      orgUnitId: employees[18].orgUnitId,
+      orgUnitNameEn: employees[18].orgUnitNameEn,
+      supervisorNameEn: employees[18].supervisorNameEn || 'Unit Supervisor',
+      periodLabel: 'FY 2019 EC · H1',
+      deficiencySummary: 'Q1 warehouse dispatch accuracy dropped to 68.4% against 92% branch SLA.',
+      coachingObjective: 'Complete cold-chain SOP retraining and maintain >= 90% dispatch accuracy over 90 days.',
+      slaDeadlineGc: new Date(Date.now() + 2.5 * 86400000).toISOString(),
+      status: 'PendingAcknowledgement',
+      createdAtGc: new Date(Date.now() - 1.5 * 86400000).toISOString(),
+    },
+    {
+      id: 'PIP-2019-02',
+      employeeId: employees[22].id,
+      employeeCode: employees[22].employeeCode,
+      employeeNameEn: employees[22].fullNameEn,
+      orgUnitId: employees[22].orgUnitId,
+      orgUnitNameEn: employees[22].orgUnitNameEn,
+      supervisorNameEn: employees[22].supervisorNameEn || 'Unit Supervisor',
+      periodLabel: 'FY 2019 EC · H1',
+      deficiencySummary: 'Delayed monthly inventory reconciliation submissions in Q1.',
+      coachingObjective: 'Submit verified stock reconciliations within 3 working days of month-end for 3 consecutive months.',
+      slaDeadlineGc: '2026-11-28T17:00:00.000Z',
+      acknowledgedAtGc: '2026-11-26T10:20:00.000Z',
+      status: 'Acknowledged',
+      createdAtGc: '2026-11-24T09:00:00.000Z',
+    },
+  ];
+
+  const feedback360Cycles: Feedback360Cycle[] = [
+    {
+      id: 'F360-01',
+      titleEn: 'FY 2019 Branch Leadership 360° Review',
+      periodCode: 'FY-2019-EC',
+      subjectEmployeeId: employees[2].id,
+      subjectEmployeeNameEn: employees[2].fullNameEn,
+      orgUnitNameEn: 'Addis Ababa Central Branch',
+      dueDateGc: '2026-12-20',
+      status: 'Active',
+      responsesCount: 3,
+      avgRating: 4.4,
+    },
+    {
+      id: 'F360-02',
+      titleEn: 'FY 2019 Directorate Peer & Team Feedback',
+      periodCode: 'FY-2019-EC',
+      subjectEmployeeId: employees[3].id,
+      subjectEmployeeNameEn: employees[3].fullNameEn,
+      orgUnitNameEn: 'Human Capital & Performance Management',
+      dueDateGc: '2026-12-22',
+      status: 'Active',
+      responsesCount: 2,
+      avgRating: 4.2,
+    },
+  ];
+
+  const feedback360Responses: Feedback360Response[] = [
+    {
+      id: 'F360R-01',
+      cycleId: 'F360-01',
+      raterRole: 'Peer',
+      leadershipScore: 4.5,
+      collaborationScore: 4.6,
+      executionScore: 4.3,
+      strengthsComment: 'Proactive coordination across regional branches during emergency vaccine dispatch.',
+      improvementComment: 'Share weekly dispatch bottleneck dashboards earlier with procurement teams.',
+      submittedAtGc: '2026-11-29T11:30:00.000Z',
+    },
+    {
+      id: 'F360R-02',
+      cycleId: 'F360-01',
+      raterRole: 'Subordinate',
+      leadershipScore: 4.4,
+      collaborationScore: 4.5,
+      executionScore: 4.2,
+      strengthsComment: 'Provides clear BSC quarterly priorities and supportive coaching.',
+      improvementComment: 'Allocate additional time for monthly 1:1 career development reviews.',
+      submittedAtGc: '2026-11-30T15:10:00.000Z',
+    },
+  ];
+
+  const epdmsCheckIns: EpdmsMonthlyCheckIn[] = [
+    {
+      id: 'EPDMS-01',
+      employeeId: employees[5].id,
+      employeeNameEn: employees[5].fullNameEn,
+      orgUnitNameEn: employees[5].orgUnitNameEn,
+      monthLabel: 'Hidar 2019 EC',
+      keyDeliverablesEn: 'Completed Q2 cold-chain calibration audit across 14 regional storage units.',
+      coachingFeedbackEn: 'Strong technical execution; prioritize documenting preventive maintenance SOPs.',
+      progressPercent: 92,
+      signedByEmployee: true,
+      signedBySupervisor: true,
+      recordedAtGc: '2026-11-29T08:40:00.000Z',
+    },
+    {
+      id: 'EPDMS-02',
+      employeeId: employees[6].id,
+      employeeNameEn: employees[6].fullNameEn,
+      orgUnitNameEn: employees[6].orgUnitNameEn,
+      monthLabel: 'Hidar 2019 EC',
+      keyDeliverablesEn: 'Streamlined hospital requisition verification turnaround from 48h to 26h.',
+      coachingFeedbackEn: 'Awaiting supervisor sign-off after Q2 target calibration.',
+      progressPercent: 86,
+      signedByEmployee: true,
+      signedBySupervisor: false,
+      recordedAtGc: '2026-12-01T09:15:00.000Z',
+    },
+  ];
+
+  const oneOnOneCheckIns: OneOnOneCheckIn[] = [
+    {
+      id: '1ON1-01',
+      employeeId: employees[7].id,
+      employeeNameEn: employees[7].fullNameEn,
+      managerNameEn: employees[2].fullNameEn,
+      topicEn: 'Q2 Workload Balancing & Cold-Chain Overtime Allocation',
+      employeeNotes: 'Peak seasonal deliveries require staggered shift scheduling across Dock B.',
+      managerResponse: 'Approved rotating weekend shift allowance effective Tahsas 1.',
+      status: 'Responded',
+      scheduledDateGc: '2026-12-04',
+    },
+  ];
+
+  const idps: IndividualDevelopmentPlan[] = [
+    {
+      id: 'IDP-01',
+      employeeId: employees[8].id,
+      employeeNameEn: employees[8].fullNameEn,
+      competencyTargetEn: 'WHO Good Distribution Practice (GDP) Lead Auditor Certification',
+      actionPlanEn: 'Complete 40-hour GDP module and shadow 2 regional branch inspections.',
+      targetDateGc: '2027-03-30',
+      progressPercent: 65,
+      status: 'Active',
+    },
+  ];
+
+  const competencies: CompetencyDefinition[] = [
+    { id: 'COMP-01', code: 'CMP-STR', nameEn: 'Strategic Supply Chain Planning', nameAm: 'ስትራቴጂካዊ የአቅርቦት ዕቅድ', category: 'Leadership', requiredLevel: 4, avgEmployeeLevel: 3.7 },
+    { id: 'COMP-02', code: 'CMP-GDP', nameEn: 'Pharmaceutical Cold-Chain Compliance', nameAm: 'የቀዝቃዛ ሰንሰለት ጥራት ተገዢነት', category: 'Technical', requiredLevel: 4, avgEmployeeLevel: 3.9 },
+    { id: 'COMP-03', code: 'CMP-DAT', nameEn: 'BSC KPI Analytics & Evidence Governance', nameAm: 'የKPI ትንተና እና ማስረጃ አስተዳደር', category: 'Core', requiredLevel: 3, avgEmployeeLevel: 3.4 },
+    { id: 'COMP-04', code: 'CMP-ETH', nameEn: 'Public Service Integrity & Accountability', nameAm: 'የመንግሥት አገልግሎት ታማኝነት እና ተጠያቂነት', category: 'Core', requiredLevel: 5, avgEmployeeLevel: 4.5 },
+  ];
+
+  const peerRecognitions: PeerRecognition[] = [
+    {
+      id: 'REC-01',
+      recipientEmployeeId: employees[9].id,
+      recipientNameEn: employees[9].fullNameEn,
+      senderNameEn: employees[2].fullNameEn,
+      badgeValue: 'Zero Stockout Champion',
+      messageEn: 'Maintained 99.4% emergency maternal-health medicine availability throughout Q1.',
+      givenAtGc: '2026-11-27T16:00:00.000Z',
+    },
+  ];
+
+  const calibrationSessions: CalibrationSession[] = [
+    {
+      id: 'CAL-2019-Q2',
+      titleEn: 'FY 2019 EC H1 Enterprise 20-70-10 Calibration Committee',
+      orgUnitNameEn: 'Enterprise-Wide (19 Branches & HQ)',
+      periodCode: 'FY-2019-EC',
+      facilitatorName: 'Shimelis Wagaw',
+      participantsCount: 24,
+      adjustmentsCount: 7,
+      status: 'InProgress',
+      scheduledDateGc: '2026-12-12',
+    },
+  ];
+
+  const savedReportTemplates: SavedReportTemplate[] = [
+    {
+      id: 'RPT-01',
+      nameEn: 'Executive 19-Branch Quarterly Achievement Pack',
+      reportType: 'BranchLeague',
+      scopeLabel: 'Enterprise-Wide (All 19 Branches)',
+      scheduleFrequency: 'Quarterly',
+      lastRunAtGc: '2026-12-01T08:00:00.000Z',
+      createdBy: 'shimelis.wagaw',
+    },
+    {
+      id: 'RPT-02',
+      nameEn: '20-70-10 Forced Distribution Compliance Audit',
+      reportType: 'CalibrationDistribution',
+      scopeLabel: 'HQ Directorates & Branches',
+      scheduleFrequency: 'Monthly',
+      lastRunAtGc: '2026-11-30T17:30:00.000Z',
+      createdBy: 'hr.admin',
+    },
+  ];
+
+  const branchRegions: BranchRegion[] = [
+    { id: 'REG-01', code: 'REG-CEN', nameEn: 'Central & Addis Ababa Cluster', nameAm: 'ማዕከላዊ እና አዲስ አበባ ክላስተር', coordinatorName: employees[2].fullNameEn, branchCount: 4 },
+    { id: 'REG-02', code: 'REG-NOR', nameEn: 'Northern & Amhara/Tigray Cluster', nameAm: 'ሰሜን ክላስተር', coordinatorName: employees[4].fullNameEn, branchCount: 5 },
+    { id: 'REG-03', code: 'REG-SOU', nameEn: 'Southern & Oromia Corridor', nameAm: 'ደቡብ እና ኦሮሚያ ክላስተር', coordinatorName: employees[5].fullNameEn, branchCount: 6 },
+    { id: 'REG-04', code: 'REG-EAS', nameEn: 'Eastern & Emerging Regions', nameAm: 'ምሥራቅ እና ታዳጊ ክልሎች', coordinatorName: employees[6].fullNameEn, branchCount: 4 },
+  ];
+
+  const branchZones: BranchZone[] = [
+    { id: 'ZN-01', regionId: 'REG-01', regionNameEn: 'Central & Addis Ababa Cluster', code: 'ZN-AA-01', nameEn: 'Addis Metropolitan Zone', zoneManagerName: employees[2].fullNameEn },
+    { id: 'ZN-02', regionId: 'REG-02', regionNameEn: 'Northern & Amhara/Tigray Cluster', code: 'ZN-BD-01', nameEn: 'Lake Tana & Blue Nile Zone', zoneManagerName: employees[4].fullNameEn },
+    { id: 'ZN-03', regionId: 'REG-03', regionNameEn: 'Southern & Oromia Corridor', code: 'ZN-HW-01', nameEn: 'Rift Valley Logistics Zone', zoneManagerName: employees[5].fullNameEn },
+  ];
+
+  const approvalTasks: ApprovalTaskItem[] = [
+    {
+      id: 'APR-TASK-01',
+      entityType: 'Initiative',
+      referenceCode: 'STR-INIT-02',
+      titleEn: 'Approve Last-Mile Branch Fleet Dispatch Optimization (ETB 8.2M)',
+      orgUnitNameEn: 'Addis Ababa Central Branch',
+      requestedBy: employees[2].fullNameEn,
+      assignedToRole: 'EnterpriseAdmin',
+      submittedAtGc: '2026-11-30T10:15:00.000Z',
+      slaDueAtGc: '2026-12-04T17:00:00.000Z',
+      status: 'Pending',
+    },
+    {
+      id: 'APR-TASK-02',
+      entityType: 'KpiActual',
+      referenceCode: 'KTR-1003',
+      titleEn: 'Verify Q1 Actual Submission for Cold-Chain Uptime KPI',
+      orgUnitNameEn: 'Regional Operations Coordination',
+      requestedBy: employees[4].fullNameEn,
+      assignedToRole: 'BranchDirector',
+      submittedAtGc: '2026-11-29T14:20:00.000Z',
+      slaDueAtGc: '2026-12-03T17:00:00.000Z',
+      status: 'Pending',
+    },
+    {
+      id: 'APR-TASK-03',
+      entityType: 'Delegation',
+      referenceCode: 'DEL-1002',
+      titleEn: 'Acting Delegation Approval — Adama Branch Q2 Sign-off',
+      orgUnitNameEn: 'Adama Branch',
+      requestedBy: users[3].fullNameEn,
+      assignedToRole: 'HrGovernanceAdmin',
+      submittedAtGc: '2026-12-01T07:45:00.000Z',
+      slaDueAtGc: '2026-12-03T17:00:00.000Z',
+      status: 'Pending',
+    },
+  ];
+
+  const evidenceDocuments: EvidenceDocument[] = [
+    {
+      id: 'DOC-01',
+      documentCode: 'EVD-2019-001',
+      titleEn: 'Q1 Addis Ababa Central Cold-Chain Temperature Audit Log',
+      kpiCode: 'KPI-IP-01',
+      orgUnitNameEn: 'Addis Ababa Central Branch',
+      versionNumber: 2,
+      uploadedBy: employees[2].fullNameEn,
+      uploadedAtGc: '2026-11-25T11:10:00.000Z',
+      checkedOutBy: null,
+      legalHold: false,
+      retentionYears: 7,
+      status: 'Active',
+    },
+    {
+      id: 'DOC-02',
+      documentCode: 'EVD-2019-002',
+      titleEn: 'Essential Medicines Stockout Reconciliation Signed Certificate',
+      kpiCode: 'KPI-CU-01',
+      orgUnitNameEn: 'Adama Branch',
+      versionNumber: 1,
+      uploadedBy: employees[3].fullNameEn,
+      uploadedAtGc: '2026-11-28T15:40:00.000Z',
+      checkedOutBy: null,
+      legalHold: true,
+      retentionYears: 10,
+      status: 'LegalHold',
+    },
+  ];
+
+  const accessReviews: AccessReviewCampaign[] = [
+    {
+      id: 'ARV-2019-Q2',
+      campaignName: 'Q2 FY 2019 EC Privileged Role & SoD Access Certification',
+      scopeLabel: 'EnterpriseAdmin, HrGovernanceAdmin & BranchDirectors',
+      reviewerName: 'Shimelis Wagaw',
+      reviewedCount: 18,
+      totalAccounts: 24,
+      status: 'Open',
+      dueDateGc: '2026-12-15',
+    },
+  ];
+
+  const discussionThreads: DiscussionThread[] = [
+    {
+      id: 'THR-01',
+      subjectType: 'Objective',
+      subjectCode: scorecardObjectives[1]?.code || 'OBJ-CU-01',
+      subjectTitleEn: scorecardObjectives[1]?.titleEn || 'Improve Essential Medicines Availability',
+      locked: false,
+      comments: [
+        {
+          id: 'CMT-01',
+          authorName: 'Dr. Abdulkadir Gelgelo',
+          authorRole: 'General Director',
+          body: 'Please ensure all 19 branch Q2 forecast adjustments reflect seasonal malaria-kit surges.',
+          timestampGc: '2026-11-29T09:00:00.000Z',
+        },
+        {
+          id: 'CMT-02',
+          authorName: 'Shimelis Wagaw',
+          authorRole: 'EnterpriseAdmin',
+          body: 'Updated Q2 targets across Regional Operations hubs and verified BSC cascading links.',
+          timestampGc: '2026-11-29T10:45:00.000Z',
+        },
+      ],
+    },
+  ];
+
+  const notificationPreferences: NotificationPreference[] = [
+    { eventKey: 'PromotionFinalReview', labelEn: 'Candidate Promotion Final Review Alerts', inAppEnabled: true, emailEnabled: true, digestMode: 'Immediate' },
+    { eventKey: 'BscComplaintEscalation', labelEn: 'BSC Rejection & 2-Day SLA Escalations', inAppEnabled: true, emailEnabled: true, digestMode: 'Immediate' },
+    { eventKey: 'PipAcknowledgeSla', labelEn: 'PIP 4-Working-Day Acknowledgement Warnings', inAppEnabled: true, emailEnabled: true, digestMode: 'Daily' },
+    { eventKey: 'PlanImportCompleted', labelEn: 'Bulk Plan Import Background Job Status', inAppEnabled: true, emailEnabled: false, digestMode: 'Immediate' },
+  ];
+
+  const notificationTemplates: NotificationTemplate[] = [
+    {
+      id: 'NTPL-01',
+      code: 'TPL_BSC_ESCALATE',
+      channel: 'Email',
+      subjectEn: '[EPDMS BSC] Complaint {{CaseId}} Escalated to Higher Supervisor',
+      bodyTemplateEn: 'Employee {{EmployeeName}} BSC result complaint exceeded the 2-working-day resolution window and has been escalated to {{HigherSupervisor}}.',
+      updatedAtGc: nowIso,
+    },
+    {
+      id: 'NTPL-02',
+      code: 'TPL_PROMO_FINAL',
+      channel: 'InApp',
+      subjectEn: 'Promotion Ready for Final Review: {{CandidateName}}',
+      bodyTemplateEn: '{{CandidateName}} ({{EmployeeCode}}) passed HR Calibration and requires Final Review sign-off.',
+      updatedAtGc: nowIso,
+    },
+  ];
+
+  const featureFlags: FeatureFlagItem[] = [
+    { key: 'Bsc.DualCalendarEcGc', labelEn: 'Ethiopian Dual Calendar (EC + GC)', descriptionEn: 'Enables Ethiopian & Gregorian dual calendar formatting across all grids and reports.', enabled: true, updatedBy: 'shimelis.wagaw', updatedAtGc: nowIso },
+    { key: 'Bsc.AutoEscalation2DaySla', labelEn: 'BSC Complaint 2-Day Auto-Escalation', descriptionEn: 'Automatically escalates unresolved employee BSC rejections after 2 Ethiopian working days.', enabled: true, updatedBy: 'shimelis.wagaw', updatedAtGc: nowIso },
+    { key: 'Analytics.ZScoreAnomalyEngine', labelEn: 'Statistical Z-Score Anomaly Detection', descriptionEn: 'Runs real-time Z-score outlier & <60% threshold flagging across KPI actuals.', enabled: true, updatedBy: 'shimelis.wagaw', updatedAtGc: nowIso },
+    { key: 'Platform.OfflineKpiSync', labelEn: 'PWA Offline KPI Submission Queue', descriptionEn: 'Allows branch supervisors to queue KPI actuals offline and sync when reconnected.', enabled: false, updatedBy: 'shimelis.wagaw', updatedAtGc: nowIso },
+  ];
+
+  const apiClients: ApiClientItem[] = [
+    { id: 'API-01', clientName: 'EPSS National HRIS Connector', clientKeyPrefix: 'epss_hris_live_94a2', scopes: ['hris:sync', 'org:read', 'employees:write'], active: true, createdAtGc: '2026-08-10T09:00:00.000Z' },
+    { id: 'API-02', clientName: 'Dagu Warehouse Telemetry Bridge', clientKeyPrefix: 'epss_dagu_prod_31c8', scopes: ['kpi:actuals:write', 'branches:read'], active: true, createdAtGc: '2026-09-14T12:30:00.000Z' },
+  ];
+
+  const outboxMessages: OutboxMessageItem[] = [
+    { id: 'OBX-901', eventType: 'PromotionEnteredFinalReviewEvent', aggregateId: 'PROM-1001', status: 'Processed', attempts: 1, createdAtGc: '2026-12-01T10:05:00.000Z' },
+    { id: 'OBX-902', eventType: 'BscComplaintEscalatedEvent', aggregateId: 'BSC-RES-2019-003', status: 'Processed', attempts: 1, createdAtGc: '2026-12-01T09:42:00.000Z' },
+    { id: 'OBX-903', eventType: 'HrisEmployeeDeltaAppliedEvent', aggregateId: 'HRIS-BATCH-44', status: 'Pending', attempts: 0, createdAtGc: '2026-12-02T05:10:00.000Z' },
+  ];
+
+  const tenants: TenantItem[] = [
+    { id: 'TEN-01', code: 'EPSS-ET', nameEn: 'Ethiopian Pharmaceuticals Supply Service (HQ & 19 Branches)', nameAm: 'የኢትዮጵያ መድኃኒት አቅርቦት አገልግሎት (ዋና መ/ቤት እና 19 ቅርንጫፎች)', hostDomain: 'epdms.epss.gov.et', activeUsers: 10025, status: 'Active', createdAtGc: '2026-07-01T00:00:00.000Z' },
+    { id: 'TEN-02', code: 'MOH-PILOT', nameEn: 'Federal Ministry of Health — BSC Pilot Instance', nameAm: 'የጤና ሚኒስቴር — BSC ሙከራ ሥርዓት', hostDomain: 'bsc-pilot.moh.gov.et', activeUsers: 420, status: 'Active', createdAtGc: '2026-10-01T00:00:00.000Z' },
+  ];
+
+  // Seed additional HQ Directorate/Department/Team objectives for multi-tier role scoping
+  scorecardObjectives.push(
+    {
+      id: 'BSC-OBJ-TEAM-01',
+      periodId: 'PER-2019-EC',
+      orgUnitId: 'ORG-TM-BSC-1',
+      orgUnitNameEn: 'BSC Cascading & Alignment Team',
+      perspective: 'InternalProcess',
+      code: 'TM01-INT-01',
+      titleEn: 'Complete 8-Tier BSC Alignment Verification Across 19 Branches',
+      titleAm: 'በ19 ቅርንጫፎች ባለ 8-ደረጃ BSC ትስስር ማረጋገጥ',
+      weightPercent: 35,
+      parentObjectiveId: 'BSC-OBJ-3',
+      parentObjectiveCode: 'GD-INT-01',
+      ownerNameEn: employees[25].fullNameEn,
+      kpiCode: 'KPI-007',
+      kpiNameEn: 'Branches Completing Quarterly Scorecard Sync',
+      kpiNameAm: 'የሩብ ዓመት ውጤት ካርድ ያጠናቀቁ ቅርንጫፎች',
+      measurementType: 'Count',
+      polarity: 'Positive',
+      unit: 'Branches',
+      q1Target: 19,
+      q1Actual: 18,
+      q2Target: 19,
+      q2Actual: 19,
+      q3Target: 19,
+      q3Actual: 0,
+      q4Target: 19,
+      q4Actual: 0,
+      scorePercent: 97.4,
+      status: 'Aligned',
+    },
+    {
+      id: 'BSC-OBJ-DEP-01',
+      periodId: 'PER-2019-EC',
+      orgUnitId: 'ORG-DEP-BSC',
+      orgUnitNameEn: 'Balanced Scorecard Governance Department',
+      perspective: 'LearningGrowth',
+      code: 'DEP01-LRN-01',
+      titleEn: 'Train Branch BSC Champions on Dual-Calendar EPDMS Tracking',
+      titleAm: 'የቅርንጫፍ BSC አስተባባሪዎችን በEPDMS አጠቃቀም ማሰልጠን',
+      weightPercent: 15,
+      parentObjectiveId: 'BSC-OBJ-4',
+      parentObjectiveCode: 'GD-LRN-01',
+      ownerNameEn: employees[24].fullNameEn,
+      kpiCode: 'KPI-010',
+      kpiNameEn: 'Staff Digital Competency Training Completion',
+      kpiNameAm: 'የሰራተኞች ዲጂታል ስልጠና ማጠናቀቂያ',
+      measurementType: 'CompletionPercent',
+      polarity: 'Positive',
+      unit: '%',
+      q1Target: 85,
+      q1Actual: 84,
+      q2Target: 92,
+      q2Actual: 90,
+      q3Target: 96,
+      q3Actual: 0,
+      q4Target: 100,
+      q4Actual: 0,
+      scorePercent: 98.3,
+      status: 'Approved',
+    },
+    {
+      id: 'BSC-OBJ-DIR-01',
+      periodId: 'PER-2019-EC',
+      orgUnitId: 'ORG-DIR-STRAT',
+      orgUnitNameEn: 'Strategic Planning, BSC & M&E Directorate',
+      perspective: 'Customer',
+      code: 'DIR01-CUS-01',
+      titleEn: 'Publish Quarterly National Strategy Execution Scorecards On Time',
+      titleAm: 'ሩብ ዓመታዊ ብሔራዊ የስትራቴጂ አፈጻጸም ውጤቶችን በወቅቱ ማተም',
+      weightPercent: 30,
+      parentObjectiveId: 'BSC-OBJ-2',
+      parentObjectiveCode: 'GD-CUS-01',
+      ownerNameEn: employees[23].fullNameEn,
+      kpiCode: 'KPI-004',
+      kpiNameEn: 'Stakeholder Satisfaction Index',
+      kpiNameAm: 'የባለድርሻ አካላት እርካታ መለኪያ',
+      measurementType: 'Mean',
+      polarity: 'Positive',
+      unit: 'Score / 5',
+      q1Target: 4.2,
+      q1Actual: 4.1,
+      q2Target: 4.3,
+      q2Actual: 4.35,
+      q3Target: 4.4,
+      q3Actual: 0,
+      q4Target: 4.5,
+      q4Actual: 0,
+      scorePercent: 99.4,
+      status: 'Approved',
+    },
+    {
+      id: 'BSC-OBJ-BR01-OPS',
+      periodId: 'PER-2019-EC',
+      orgUnitId: 'ORG-BR-01-OPS',
+      orgUnitNameEn: 'Addis Ababa Central Branch — Operations Team',
+      perspective: 'InternalProcess',
+      code: 'BR01-OPS-01',
+      titleEn: 'Same-Day Hospital Emergency Requisition Dispatch',
+      titleAm: 'የሆስፒታል አስቸኳይ ትዕዛዝ በዕለቱ ማድረስ',
+      weightPercent: 35,
+      parentObjectiveId: 'BSC-OBJ-5',
+      parentObjectiveCode: 'BR01-CUS-01',
+      ownerNameEn: employees[26].fullNameEn,
+      kpiCode: 'KPI-005',
+      kpiNameEn: 'Average Order Dispatch Cycle Time',
+      kpiNameAm: 'አማካይ የትዕዛዝ ማድረሻ ጊዜ',
+      measurementType: 'Duration',
+      polarity: 'Negative',
+      unit: 'Days',
+      q1Target: 2,
+      q1Actual: 2.1,
+      q2Target: 1.5,
+      q2Actual: 1.6,
+      q3Target: 1.5,
+      q3Actual: 0,
+      q4Target: 1.0,
+      q4Actual: 0,
+      scorePercent: 94.5,
+      status: 'Aligned',
+    }
+  );
+
+  // Seed Deliverables (My Deliverables)
+  const deliverables: DeliverableItem[] = [
+    {
+      id: 'DLV-101',
+      code: 'DELIV-BR01-01',
+      titleEn: 'Q2 Addis Ababa Central Emergency Dispatch Reconciliation Pack',
+      titleAm: 'የQ2 አዲስ አበባ ማዕከላዊ አስቸኳይ ስርጭት ማስረጃ',
+      objectiveId: 'BSC-OBJ-BR01-OPS',
+      objectiveCode: 'BR01-OPS-01',
+      ownerEmployeeId: employees[26].id,
+      ownerNameEn: employees[26].fullNameEn,
+      orgUnitId: 'ORG-BR-01-OPS',
+      orgUnitNameEn: 'Addis Ababa Central Branch — Operations Team',
+      branchId: 'ORG-BR-01',
+      quarter: 'Q2',
+      dueDateGc: '2026-12-10',
+      progressPercent: 75,
+      status: 'InProgress',
+      evidenceRef: 'EVD-2019-001',
+      updatedAtGc: nowIso,
+    },
+    {
+      id: 'DLV-102',
+      code: 'DELIV-BR01-02',
+      titleEn: 'Cold-Chain Hub Daily Temperature Telemetry Export (Hidar)',
+      titleAm: 'የኅዳር ወር የቀዝቃዛ ሰንሰለት የሙቀት መዝገብ',
+      objectiveId: 'BSC-OBJ-5',
+      objectiveCode: 'BR01-CUS-01',
+      ownerEmployeeId: employees[26].id,
+      ownerNameEn: employees[26].fullNameEn,
+      orgUnitId: 'ORG-BR-01-OPS',
+      orgUnitNameEn: 'Addis Ababa Central Branch — Operations Team',
+      branchId: 'ORG-BR-01',
+      quarter: 'Q2',
+      dueDateGc: '2026-11-30',
+      progressPercent: 45,
+      status: 'Overdue',
+      updatedAtGc: nowIso,
+    },
+    {
+      id: 'DLV-103',
+      code: 'DELIV-TM01-01',
+      titleEn: '19-Branch Q2 BSC Cascading Alignment Verification Matrix',
+      titleAm: 'የ19 ቅርንጫፎች የQ2 BSC ትስስር ማረጋገጫ ሰንጠረዥ',
+      objectiveId: 'BSC-OBJ-TEAM-01',
+      objectiveCode: 'TM01-INT-01',
+      ownerEmployeeId: employees[25].id,
+      ownerNameEn: employees[25].fullNameEn,
+      orgUnitId: 'ORG-TM-BSC-1',
+      orgUnitNameEn: 'BSC Cascading & Alignment Team',
+      branchId: 'ORG-BR-01',
+      quarter: 'Q2',
+      dueDateGc: '2026-12-14',
+      progressPercent: 90,
+      status: 'Submitted',
+      evidenceRef: 'EVD-2019-001',
+      updatedAtGc: nowIso,
+    },
+    {
+      id: 'DLV-104',
+      code: 'DELIV-BR02-01',
+      titleEn: 'Adama Hub Dispatch Turnaround Time-Motion Audit',
+      titleAm: 'የአዳማ ቅርንጫፍ የትዕዛዝ ማድረሻ ጊዜ ኦዲት',
+      objectiveId: 'BSC-OBJ-6',
+      objectiveCode: 'BR02-INT-01',
+      ownerEmployeeId: employees[3].id,
+      ownerNameEn: employees[3].fullNameEn,
+      orgUnitId: 'ORG-BR-02',
+      orgUnitNameEn: 'Adama Branch',
+      branchId: 'ORG-BR-02',
+      quarter: 'Q2',
+      dueDateGc: '2026-12-15',
+      progressPercent: 100,
+      status: 'Approved',
+      evidenceRef: 'EVD-2019-002',
+      updatedAtGc: nowIso,
+    },
+    {
+      id: 'DLV-105',
+      code: 'DELIV-GD-01',
+      titleEn: 'Enterprise H1 Strategic Consolidation Dossier for General Director',
+      titleAm: 'የመንፈቅ ዓመት የኢንተርፕራይዝ BSC ማጠቃለያ',
+      objectiveId: 'BSC-OBJ-1',
+      objectiveCode: 'GD-FIN-01',
+      ownerEmployeeId: employees[0].id,
+      ownerNameEn: employees[0].fullNameEn,
+      orgUnitId: 'ORG-GD',
+      orgUnitNameEn: 'Office of the General Director',
+      branchId: 'ORG-BR-01',
+      quarter: 'Q2',
+      dueDateGc: '2026-12-20',
+      progressPercent: 85,
+      status: 'InProgress',
+      updatedAtGc: nowIso,
+    },
+  ];
+
+  // Seed Action Items (My Action Items)
+  const actionItems: ActionItemRecord[] = [
+    {
+      id: 'ACT-201',
+      code: 'ACT-BR01-01',
+      titleEn: 'Upload signed cold-chain handover sheet for Dock B',
+      sourceType: 'Objective',
+      sourceRefCode: 'BR01-OPS-01',
+      ownerEmployeeId: employees[26].id,
+      ownerNameEn: employees[26].fullNameEn,
+      orgUnitId: 'ORG-BR-01-OPS',
+      orgUnitNameEn: 'Addis Ababa Central Branch — Operations Team',
+      branchId: 'ORG-BR-01',
+      priority: 'High',
+      dueDateGc: '2026-11-29',
+      status: 'Overdue',
+      notes: 'Required for Q2 KPI evidence audit.',
+      updatedAtGc: nowIso,
+    },
+    {
+      id: 'ACT-202',
+      code: 'ACT-BR01-02',
+      titleEn: 'Confirm Hidar monthly EPDMS deliverable check-in',
+      sourceType: 'Review',
+      sourceRefCode: 'EPDMS-02',
+      ownerEmployeeId: employees[26].id,
+      ownerNameEn: employees[26].fullNameEn,
+      orgUnitId: 'ORG-BR-01-OPS',
+      orgUnitNameEn: 'Addis Ababa Central Branch — Operations Team',
+      branchId: 'ORG-BR-01',
+      priority: 'Medium',
+      dueDateGc: '2026-12-08',
+      status: 'Open',
+      updatedAtGc: nowIso,
+    },
+    {
+      id: 'ACT-203',
+      code: 'ACT-TM01-01',
+      titleEn: 'Verify regional branch cascading weight totals equal 100%',
+      sourceType: 'Compliance',
+      sourceRefCode: 'TM01-INT-01',
+      ownerEmployeeId: employees[25].id,
+      ownerNameEn: employees[25].fullNameEn,
+      orgUnitId: 'ORG-TM-BSC-1',
+      orgUnitNameEn: 'BSC Cascading & Alignment Team',
+      branchId: 'ORG-BR-01',
+      priority: 'High',
+      dueDateGc: '2026-12-06',
+      status: 'InProgress',
+      updatedAtGc: nowIso,
+    },
+    {
+      id: 'ACT-204',
+      code: 'ACT-BR02-01',
+      titleEn: 'Approve Adama Branch Q2 delegation coverage handover',
+      sourceType: 'Initiative',
+      sourceRefCode: 'BR02-INT-01',
+      ownerEmployeeId: employees[3].id,
+      ownerNameEn: employees[3].fullNameEn,
+      orgUnitId: 'ORG-BR-02',
+      orgUnitNameEn: 'Adama Branch',
+      branchId: 'ORG-BR-02',
+      priority: 'High',
+      dueDateGc: '2026-12-05',
+      status: 'Open',
+      updatedAtGc: nowIso,
+    },
+    {
+      id: 'ACT-205',
+      code: 'ACT-GD-01',
+      titleEn: 'Review Final Review promotion dossier PROM-1004',
+      sourceType: 'Review',
+      sourceRefCode: 'PROM-1004',
+      ownerEmployeeId: employees[0].id,
+      ownerNameEn: employees[0].fullNameEn,
+      orgUnitId: 'ORG-GD',
+      orgUnitNameEn: 'Office of the General Director',
+      branchId: 'ORG-BR-01',
+      priority: 'High',
+      dueDateGc: '2026-12-07',
+      status: 'Open',
+      updatedAtGc: nowIso,
+    },
+  ];
+
   return {
     orgUnits,
     orgHistory,
@@ -2190,5 +3431,35 @@ export function createSeedStore(): EnterpriseDataStore {
     bscEmployeeResults,
     jobTitles,
     acknowledgedNotifications: new Set<string>(),
+    strategyMaps,
+    causeEffectLinks,
+    kpiTrackingSubmissions,
+    initiatives,
+    strategicRisks,
+    appraisals,
+    pipPlans,
+    feedback360Cycles,
+    feedback360Responses,
+    epdmsCheckIns,
+    oneOnOneCheckIns,
+    idps,
+    competencies,
+    peerRecognitions,
+    calibrationSessions,
+    savedReportTemplates,
+    branchRegions,
+    branchZones,
+    approvalTasks,
+    evidenceDocuments,
+    accessReviews,
+    discussionThreads,
+    notificationPreferences,
+    notificationTemplates,
+    featureFlags,
+    apiClients,
+    outboxMessages,
+    tenants,
+    deliverables,
+    actionItems,
   };
 }
